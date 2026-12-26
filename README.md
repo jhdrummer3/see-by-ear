@@ -67,7 +67,7 @@ next race starts with you standing next to your vehicle.
 - Eleven stages: First drive, Country curves, Coin hunt, Cone alley, Night run,
   Desert highway, Target practice, Mountain pass, Bomb alley, Grand finale and
   the Straightaway, a long straight road with no curves, cones or bombs.
-- 800 levels: made from their number, so each level is the same every time
+- 1000 levels: made from their number, so each level is the same every time
   and on every device. They get longer, faster and twistier as you go, with
   cones from level 6, bombs from 30 and targets from 40, and the scenery and
   goals change from level to level. Every 25th level is a straight sprint,
@@ -97,7 +97,7 @@ next race starts with you standing next to your vehicle.
   their paws on the road. Steer around them, or slow down and wait while
   they cross, for 15 cash each. No puppy is ever hurt: if you come too
   fast, it jumps out of the way and the game asks you to slow down.
-- 32 achievements, each worth 50 cash, including Puppy Protector,
+- 33 achievements, each worth 50 cash, including Puppy Protector,
   Sharpshooter, Bomb Squad, Gold Rush and Speed Demon.
 - Career: four chapters (Rookie, Street, Pro and Legend) of four events each:
   races against rival drivers you hear around you, and coin, shooting,

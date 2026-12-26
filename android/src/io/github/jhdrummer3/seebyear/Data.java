@@ -46,12 +46,12 @@ final class Data {
     };
     static final int STRAIGHT = 10;   // the Straightaway's place in STAGES
 
-    // ------------------------------------------------------------ the 800 levels
+    // ------------------------------------------------------------ the 1000 levels
     // Levels are made from their number, the same way every time and on every device: longer,
     // faster and twistier as you go, with cones from level 6, bombs from 30 and targets from 40.
     // Every 25th level is a straight sprint, every 50th a boss level. The computer version uses
     // the same recipe, so level 123 is the same everywhere.
-    static final int LEVELS = 800;
+    static final int LEVELS = 1000;
     static final String[] LEVEL_THEMES = {"meadow", "forest", "farm", "works", "city", "desert", "mountain"};
     static final String[] THEME_NAMES = {"Meadow", "Forest", "Farmland", "Road works", "City", "Desert", "Mountains"};
 
@@ -334,7 +334,8 @@ final class Data {
         {"level_50", "Road Tripper", "Pass level 50."},
         {"level_100", "Century Driver", "Pass level 100."},
         {"level_400", "Long Hauler", "Pass level 400."},
-        {"level_800", "Road Legend", "Pass all 800 levels."},
+        {"level_800", "Highway Hero", "Pass level 800."},
+        {"level_1000", "Road Legend", "Pass all 1000 levels."},
     };
     static final int ACHIEVEMENT_CASH = 50, COIN_CASH = 10, CLEAN_BONUS = 25, PUPPY_CASH = 15;
 
@@ -377,7 +378,7 @@ final class Data {
         "Stage 11 is the Straightaway: a long, straight road with no curves, cones or bombs. Straightaway challenges on the main menu ask you to reach a speed, sometimes with a certain mod on, or to collect coins.",
         "Career: four chapters, Rookie, Street, Pro and Legend, with four events each. Some are races against rivals. You hear each rival's engine from where they are: ahead of you it is clear, behind you it is muffled, and it pans to their side. The game tells you when you pass someone or they pass you, and Status tells your place. Press Fire to shoot a rival ahead of you and slow them down. Other events ask you to collect coins, shoot, drive a clean run or beat a time. Finishing a chapter pays a big bonus and opens the next one.",
         "Missions are goals that pay cash once, like shooting 4 bombs in one race.",
-        "Levels: there are 800 of them, on the main menu. They get longer, faster and twistier as you go, with cones from level 6, bombs from level 30 and targets from level 40. Every 25th level is a straight sprint, and every 50th is a boss level with everything at once that pays triple. Pass a level to open the next one.",
+        "Levels: there are 1000 of them, on the main menu. They get longer, faster and twistier as you go, with cones from level 6, bombs from level 30 and targets from level 40. Every 25th level is a straight sprint, and every 50th is a boss level with everything at once that pays triple. Pass a level to open the next one.",
         "Mods change your vehicle: a bigger engine, a turbocharger or supercharger, a sport exhaust, a racing gearbox, a lightweight body, racing brakes, off-road suspension and armor plating. Buy a part once, then put it on or take it off for free. The turbo whistles and goes pssh when you shift, the supercharger whines, and the exhaust pops.",
         "Profiles: up to 4 people can each have their own name, cash, vehicles and progress. Choose Profiles on the main menu.",
         "You can press Engine at any time to turn the engine off or on. With the engine off you slow down and stop. Press Get out when you are stopped.",

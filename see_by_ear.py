@@ -23,7 +23,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 APP = "See by Ear"
-VERSION = "3.11.0"
+VERSION = "3.12.0"
 SR = 48000
 CHUNK = 2048
 TWO_PI = 2 * math.pi
@@ -72,12 +72,12 @@ STAGES = [
 ]
 STRAIGHT = 10     # the Straightaway's place in STAGES
 
-# ---------------------------------------------------------------- the 800 levels
+# ---------------------------------------------------------------- the 1000 levels
 # Levels are made from their number, the same way every time and on every device:
 # longer, faster and twistier as you go, with cones from level 6, bombs from 30 and
 # targets from 40. Every 25th level is a straight sprint, every 50th a boss level.
 # The phone version uses the same recipe, so level 123 is the same everywhere.
-LEVELS = 800
+LEVELS = 1000
 LEVEL_THEMES = ["meadow", "forest", "farm", "works", "city", "desert", "mountain"]
 THEME_NAMES = {"meadow": "Meadow", "forest": "Forest", "farm": "Farmland", "works": "Road works", "city": "City",
                "desert": "Desert", "mountain": "Mountains"}
@@ -361,7 +361,8 @@ ACHIEVEMENTS = [
     ("level_50", "Road Tripper", "Pass level 50."),
     ("level_100", "Century Driver", "Pass level 100."),
     ("level_400", "Long Hauler", "Pass level 400."),
-    ("level_800", "Road Legend", "Pass all 800 levels."),
+    ("level_800", "Highway Hero", "Pass level 800."),
+    ("level_1000", "Road Legend", "Pass all 1000 levels."),
 ]
 ACHIEVEMENT_CASH = 50
 COIN_CASH = 10
@@ -441,7 +442,7 @@ HELP_LINES = [
     "Achievements are special goals. Each one gives 50 cash.",
     "Career is on the main menu: four chapters, Rookie, Street, Pro and Legend, with four events each. Some events are races against rivals. You hear each rival's engine from where they are: ahead of you it is clear, behind you it is muffled, and it pans to their side of the road. The game tells you when you pass someone or they pass you, and S tells your place. Shoot a rival ahead of you with F to slow them down for 2 seconds. Other events ask you to collect coins, shoot targets and bombs, drive a clean run, or beat a time. Finishing every event in a chapter pays a big bonus and opens the next one.",
     "Missions are goals that pay cash once, like shooting 4 bombs in one race. See them in Missions on the main menu.",
-    "Levels: there are 800 of them, on the main menu. They get longer, faster and twistier as you go, with cones from level 6, bombs from level 30 and targets from level 40. Every 25th level is a straight sprint, and every 50th is a boss level with everything at once that pays triple. Pass a level to open the next one.",
+    "Levels: there are 1000 of them, on the main menu. They get longer, faster and twistier as you go, with cones from level 6, bombs from level 30 and targets from level 40. Every 25th level is a straight sprint, and every 50th is a boss level with everything at once that pays triple. Pass a level to open the next one.",
     "Mods change your vehicle: a bigger engine, a turbocharger or supercharger, a sport exhaust, a racing gearbox, a lightweight body, racing brakes, off-road suspension and armor plating. Buy a part once, then put it on or take it off for free. The turbo whistles and goes pssh when you shift, the supercharger whines, and the sport exhaust pops.",
     "Profiles: up to 4 people can each have their own name, cash, vehicles and progress. Choose Profiles on the main menu to make, switch, rename or delete one.",
     "While driving: F shoots. N fires nitrous. S tells your speed, where you are and how far to go. O tells the goal. P or Space pauses. H tells the keys. Escape goes back to the menu.",
@@ -3254,7 +3255,8 @@ class Game:
             "level_50": p["level"] >= 50,
             "level_100": p["level"] >= 100,
             "level_400": p["level"] >= 400,
-            "level_800": p["level"] >= LEVELS,
+            "level_800": p["level"] >= 800,
+            "level_1000": p["level"] >= LEVELS,
         }
         new = []
         for aid, name, _ in ACHIEVEMENTS:

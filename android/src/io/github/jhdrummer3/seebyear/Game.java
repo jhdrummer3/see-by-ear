@@ -802,7 +802,8 @@ final class Game {
         t.put("level_50", levelsPassed >= 50);
         t.put("level_100", levelsPassed >= 100);
         t.put("level_400", levelsPassed >= 400);
-        t.put("level_800", levelsPassed >= Data.LEVELS);
+        t.put("level_800", levelsPassed >= 800);
+        t.put("level_1000", levelsPassed >= Data.LEVELS);
         List<String> fresh = new ArrayList<>();
         for (String[] ach : Data.ACHIEVEMENTS) {
             if (Boolean.TRUE.equals(t.get(ach[0])) && !achievements.contains(ach[0])) {
