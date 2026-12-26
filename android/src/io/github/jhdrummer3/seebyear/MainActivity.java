@@ -698,7 +698,7 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
                 settingButton("Quick start on the computer", Data.QUICK, () -> g.quickStart, v -> g.quickStart = v);
                 settingButton("Room echo", Data.ECHO, () -> g.echo, v -> { g.echo = v; synth.echo = v.equals("on"); synth.doorClose(0); });
                 settingButton("Rival racers", Data.RIVALS, () -> g.rivalsOpt, v -> g.rivalsOpt = v);
-                settingButton("Rival taunts", Data.ONOFF, () -> g.tauntsOpt, v -> g.tauntsOpt = v);
+                settingButton("Rival taunts", Data.TAUNT_OPTS, () -> g.tauntsOpt, v -> g.tauntsOpt = v);
                 settingButton("Cones on the road", Data.ONOFF, () -> g.conesOpt, v -> g.conesOpt = v);
                 settingButton("Bombs on the road", Data.ONOFF, () -> g.bombsOpt, v -> g.bombsOpt = v);
                 settingButton("Puppies crossing the street", Data.ONOFF, () -> g.puppiesOpt, v -> g.puppiesOpt = v);

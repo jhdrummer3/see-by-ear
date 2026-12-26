@@ -348,6 +348,20 @@ final class Data {
     static final String[][] VOLUME = {{"0.45", "Low"}, {"0.7", "Medium"}, {"1.0", "High"}};
     static final String[][] SPEECH = {{"auto", "TalkBack when it is on, otherwise the game speaks for itself"},
         {"voice", "The game always speaks for itself, with the phone voice"}, {"talkback", "Always TalkBack"}};
+    // Explicit trash talk, only when Rival taunts is set to Explicit. Swearing and insults, for adults.
+    static final String[][] TAUNTS_EXPLICIT = {
+        {"You are going down, asshole!", "Get ready to eat my exhaust, you slow piece of shit!", "I am gonna kick your ass!", "Hope you said goodbye to your crappy car!", "Come on, dumbass!"},
+        {"Eat my dust, jackass!", "Move your ass!", "Later, loser! Damn, you are slow!", "See ya, sucker!", "Out of my way, dipshit!", "What the hell are you driving, a shopping cart?"},
+        {"Son of a bitch!", "Oh, hell no!", "You lucky bastard!", "Damn it! I will get you!", "That was bullshit!"},
+        {"Take that, asshole!", "Boom, bitch!", "How did that feel, dumbass?", "Right in your stupid bumper!", "Suck on that!"},
+        {"Burn, baby, burn!", "Blew your ass up!", "Go cry to your mommy, loser!", "That is what you get, jackass!", "Rest in pieces, sucker!"},
+        {"What the hell, man?", "Son of a bitch, my car!", "You will pay for that, asshole!", "Ow! Damn it!", "Cheap shot, you bastard!"},
+        {"Oh, shit! My car!", "God damn it!", "You son of a bitch!", "Well, fuck me!", "This is bullshit!"},
+        {"Hold still, damn it!", "Shit, missed!", "Quit dodging, you coward!", "Damn, you are slippery!"},
+        {"Suck it, loser!", "Winner, bitches!", "Damn, that was easy!", "Too slow, dumbass!"},
+    };
+    static final String[][] TAUNT_OPTS = {{"on", "Friendly: rivals mock you, fit for every age"},
+        {"explicit", "Explicit: rivals swear and talk crude trash, for adults"}, {"off", "Off"}};
     // What rivals say to mock you. Friendly trash talk, fit for every age.
     static final String[] TAUNT_KINDS = {"start", "pass", "passed", "hit", "destroy", "hurt", "wreck", "miss", "win"};
     static final String[][] TAUNTS = {
@@ -396,7 +410,7 @@ final class Data {
         "Career: four chapters, Rookie, Street, Pro and Legend, with four events each. Some are races against rivals. You hear each rival's engine from where they are: ahead of you it is clear, behind you it is muffled, and it pans to their side. The game tells you when you pass someone or they pass you, and Status tells your place. Press Fire to shoot a rival ahead of you and slow them down. Other events ask you to collect coins, shoot, drive a clean run or beat a time. Finishing a chapter pays a big bonus and opens the next one.",
         "Rival racers: 3 rivals race you in every stage and level. You hear each one's engine from where they are, and finishing 1st, 2nd or 3rd pays extra cash. In Race and fight, the default, they shoot at you: you hear a rising charge-up whine from their direction, then the shot. Steer out of line with them to dodge. Three hits and your vehicle explodes, which counts as a crash. You can shoot them too with Fire: three hits and their vehicle explodes and they are out of the race, for 50 cash. Change this in Settings under Rival racers.",
         "Before any race, on the start line, press Vehicle to switch to another vehicle you own.",
-        "Rivals mock you with friendly trash talk when they pass you, hit you or beat you. Turn this off in Settings under Rival taunts.",
+        "Rivals mock you with friendly trash talk when they pass you, hit you or beat you. In Settings under Rival taunts you can turn them off, or choose Explicit, where they swear and talk crude trash, for adults.",
         "The game speaks for itself. With TalkBack off, tap a menu item once to hear it and again to choose it. Tap a line of text to hear it.",
         "Missions are goals that pay cash once, like shooting 4 bombs in one race.",
         "Levels: there are 1000 of them, on the main menu. They get longer, faster and twistier as you go, with cones from level 6, bombs from level 30 and targets from level 40. Every 25th level is a straight sprint, and every 50th is a boss level with everything at once that pays triple. Pass a level to open the next one.",

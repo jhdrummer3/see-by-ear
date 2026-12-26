@@ -25,7 +25,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 APP = "See by Ear"
-VERSION = "3.15.0"
+VERSION = "3.16.0"
 SR = 48000
 CHUNK = 2048
 TWO_PI = 2 * math.pi
@@ -281,6 +281,18 @@ STRAIGHT_EVENTS = [
 ]
 STRAIGHT_C = 4    # the group number of the Straightaway challenges
 RIVAL_HP = 3          # hits a vehicle takes before it explodes, yours or a rival's
+# Explicit trash talk, only when Rival taunts is set to Explicit. Swearing and insults, for adults.
+TAUNTS_EXPLICIT = {
+    "start": ["You are going down, asshole!", "Get ready to eat my exhaust, you slow piece of shit!", "I am gonna kick your ass!", "Hope you said goodbye to your crappy car!", "Come on, dumbass!"],
+    "pass": ["Eat my dust, jackass!", "Move your ass!", "Later, loser! Damn, you are slow!", "See ya, sucker!", "Out of my way, dipshit!", "What the hell are you driving, a shopping cart?"],
+    "passed": ["Son of a bitch!", "Oh, hell no!", "You lucky bastard!", "Damn it! I will get you!", "That was bullshit!"],
+    "hit": ["Take that, asshole!", "Boom, bitch!", "How did that feel, dumbass?", "Right in your stupid bumper!", "Suck on that!"],
+    "destroy": ["Burn, baby, burn!", "Blew your ass up!", "Go cry to your mommy, loser!", "That is what you get, jackass!", "Rest in pieces, sucker!"],
+    "hurt": ["What the hell, man?", "Son of a bitch, my car!", "You will pay for that, asshole!", "Ow! Damn it!", "Cheap shot, you bastard!"],
+    "wreck": ["Oh, shit! My car!", "God damn it!", "You son of a bitch!", "Well, fuck me!", "This is bullshit!"],
+    "miss": ["Hold still, damn it!", "Shit, missed!", "Quit dodging, you coward!", "Damn, you are slippery!"],
+    "win": ["Suck it, loser!", "Winner, bitches!", "Damn, that was easy!", "Too slow, dumbass!"],
+}
 # What rivals say to mock you. Friendly trash talk, fit for every age.
 TAUNTS = {
     "start": ["Ready to lose?", "Try to keep up!", "This will be easy!", "Hope you brought a map, you will be behind me!",
@@ -413,7 +425,8 @@ CHOICES = {
     "nitrous_road": [("on", "On"), ("off", "Off")],
     "cones": [("on", "On"), ("off", "Off, no cones, and stages do not count them")],
     "puppies": [("on", "On"), ("off", "Off")],
-    "taunts": [("on", "On, rivals mock you"), ("off", "Off")],
+    "taunts": [("on", "Friendly: rivals mock you, fit for every age"),
+               ("explicit", "Explicit: rivals swear and talk crude trash, for adults"), ("off", "Off")],
     "rivals": [("fight", "Race and fight: 3 rivals race you in every stage and level, and shoot at you"),
                ("race", "Race only: rivals race you but do not shoot"), ("off", "Off: rivals only in career races")],
     "aim_help": [("on", "On, the hum goes higher when you are lined up"), ("off", "Off")],
@@ -467,7 +480,7 @@ HELP_LINES = [
     "Achievements are special goals. Each one gives 50 cash.",
     "Career is on the main menu: four chapters, Rookie, Street, Pro and Legend, with four events each. Some events are races against rivals. You hear each rival's engine from where they are: ahead of you it is clear, behind you it is muffled, and it pans to their side of the road. The game tells you when you pass someone or they pass you, and S tells your place. Shoot a rival ahead of you with F to slow them down for 2 seconds. Other events ask you to collect coins, shoot targets and bombs, drive a clean run, or beat a time. Finishing every event in a chapter pays a big bonus and opens the next one.",
     "Rival racers: 3 rivals race you in every stage and level. You hear each one's engine from where they are, and finishing 1st, 2nd or 3rd pays extra cash. In Race and fight, the default, they shoot at you: you hear a rising charge-up whine from their direction, then the shot. Steer out of line with them to dodge. Three hits and your vehicle explodes, which counts as a crash. You can shoot them too with F: three hits and their vehicle explodes and they are out of the race, for 50 cash. Change this in Settings under Rival racers.",
-    "Rivals mock you with friendly trash talk when they pass you, hit you or beat you. Turn this off in Settings under Rival taunts.",
+    "Rivals mock you with friendly trash talk when they pass you, hit you or beat you. In Settings under Rival taunts you can turn them off, or choose Explicit, where they swear and talk crude trash, for adults.",
     "The game speaks for itself: you do not need a screen reader. On Linux it uses Speech Dispatcher, and on Windows NVDA when it is running or the Windows voice.",
     "Before any race, on the start line, press V, or the Vehicle button, to switch to another vehicle you own.",
     "Missions are goals that pay cash once, like shooting 4 bombs in one race. See them in Missions on the main menu.",
@@ -4352,12 +4365,13 @@ class Game:
 
     def taunt(self, r, kind, chance=0.6):
         """Sometimes a rival mocks you. Returns words to add after the game's own message."""
-        if self.settings["taunts"] != "on" or not r or self.now < getattr(self, "next_taunt", 0) or random.random() > chance:
+        if self.settings["taunts"] not in ("on", "explicit") or not r or self.now < getattr(self, "next_taunt", 0) or random.random() > chance:
             return ""
         self.next_taunt = self.now + 6
         if self.speech.natural:   # the rival's own voice comes from where they are
             self.speech.natural.pans[r["name"]] = clamp((r["x"] - self.car["x"]) * 1.4 + (0 if r["z"] >= self.car["z"] else 0), -1, 1)
-        return f" {r['name']} says: {random.choice(TAUNTS[kind])}"
+        lines = TAUNTS_EXPLICIT if self.settings["taunts"] == "explicit" else TAUNTS
+        return f" {r['name']} says: {random.choice(lines[kind])}"
 
     def rival_ahead(self, r):
         return not r["wrecked"] and (r["done"] or r["z"] > self.car["z"])

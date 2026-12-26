@@ -530,10 +530,11 @@ final class Game {
 
     /** Sometimes a rival mocks you. Returns words to add after the game's own message. */
     String taunt(Rival r, String kind, double chance) {
-        if (!tauntsOpt.equals("on") || r == null || now < nextTaunt || rnd.nextDouble() > chance) return "";
+        if (!(tauntsOpt.equals("on") || tauntsOpt.equals("explicit")) || r == null || now < nextTaunt || rnd.nextDouble() > chance) return "";
         nextTaunt = now + 6;
         tauntPan.put(r.name, clamp((r.x - carX) * 1.4, -1, 1));
-        String[] lines = Data.TAUNTS[Arrays.asList(Data.TAUNT_KINDS).indexOf(kind)];
+        String[][] set = tauntsOpt.equals("explicit") ? Data.TAUNTS_EXPLICIT : Data.TAUNTS;
+        String[] lines = set[Arrays.asList(Data.TAUNT_KINDS).indexOf(kind)];
         return " " + r.name + " says: " + lines[rnd.nextInt(lines.length)];
     }
 

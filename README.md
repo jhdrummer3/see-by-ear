@@ -111,7 +111,8 @@ next race starts with you standing next to your vehicle.
   make it race only, or turn rivals off outside the career.
 - Rival taunts: rivals mock you with friendly trash talk when they pass you,
   hit you, blow you up or beat you to the finish, and complain when you hit
-  them. Turn them off in Settings.
+  them. In Settings, Rival taunts can be Friendly (the default, fit for
+  every age), Explicit (rivals swear and talk crude trash, for adults), or Off.
 - Change vehicle on the start line of any race: press V, or Vehicle on the
   phone, to switch to another vehicle you own.
 - Career: four chapters (Rookie, Street, Pro and Legend) of four events each:
