@@ -130,8 +130,14 @@ next race starts with you standing next to your vehicle.
 
 ## Install
 
-- Linux with Nix: run `./install.sh`, then open See by Ear from the
-  applications menu, under Games. To remove it: `./uninstall.sh`
+- Linux: Daily Updater installs it by itself. By hand: download
+  SeeByEar-Linux.tar.gz from the latest release, unpack it, and run
+  `bash scripts/build-linux.sh`, then open See by Ear from the applications
+  menu, under Games. Or just run the `see-by-ear` file in that folder. With
+  Nix (Sona, NixOS) it builds the game with Nix; on other Linux it sets up
+  Python and the voices in ~/.local/share/see-by-ear. The first start takes
+  a few minutes, and says so out loud. With Nix you can also run
+  `./install.sh`; to remove that: `./uninstall.sh`
 - Windows: download SeeByEar-Setup.exe from the latest release and run it.
   No administrator rights are needed. It adds See by Ear to the Start menu
   and the desktop. Or unzip SeeByEar-Windows.zip anywhere and run

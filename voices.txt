@@ -1,0 +1,7 @@
+# The natural voices (Piper), with their SHA-256 fingerprints and where they are under
+# https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/
+# The narrator is LJ Speech (public domain); the rivals use LibriTTS-R (CC BY 4.0).
+6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22 ljspeech/medium/en_US-ljspeech-medium.onnx
+141d612cc0a95ed7efc1ca936b845c2364967f2e9217c5dbfcf69fc4d6c65860 ljspeech/medium/en_US-ljspeech-medium.onnx.json
+10bb85e071d616fcf4071f369f1799d0491492ab3c5d552ec19fb548fac13195 libritts_r/medium/en_US-libritts_r-medium.onnx
+b471dc60d2d8335e819c393d196d6fbf792817f40051257b269878505bc9afb3 libritts_r/medium/en_US-libritts_r-medium.onnx.json

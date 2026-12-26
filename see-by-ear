@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Starts See by Ear on Linux, from the Linux download or a copy of the source.
+# Daily Updater starts this file when it installs the Linux download.
+#
+# With Nix (Sona, NixOS): builds the game with Nix the first time, and again
+# after an update, then starts it. Without Nix: sets up Python with the
+# libraries the game needs, in ~/.local/share/see-by-ear, and the natural
+# voices, then starts it. The first start takes a few minutes; the game says
+# so out loud, so nobody is left waiting in silence.
+#
+#   see-by-ear            start the game
+#   see-by-ear --setup    only get it ready (used by scripts/build-linux.sh)
+set -eu
+HERE=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+STATE=${XDG_DATA_HOME:-$HOME/.local/share}/see-by-ear
+SETUP=0
+[ "${1:-}" = --setup ] && SETUP=1
+mkdir -p "$STATE"
+
+tell() {   # say it out loud and on screen
+  echo "$1"
+  if [ $SETUP = 0 ]; then
+    command -v spd-say >/dev/null 2>&1 && spd-say -- "$1" >/dev/null 2>&1 || true
+    command -v notify-send >/dev/null 2>&1 && notify-send "See by Ear" "$1" >/dev/null 2>&1 || true
+  fi
+}
+
+if command -v nix >/dev/null 2>&1 && [ -z "${SEE_BY_EAR_NO_NIX:-}" ]; then
+  key=$(cat "$HERE/see_by_ear.py" "$HERE/package.nix" "$HERE/flake.nix" | sha256sum | cut -c1-16)
+  out=$STATE/build-$key
+  if [ ! -x "$out/bin/see-by-ear" ]; then
+    tell "See by Ear is getting ready. The first time takes a few minutes."
+    if ! nix --extra-experimental-features "nix-command flakes" build --no-write-lock-file -o "$out" "path:$HERE"; then
+      tell "See by Ear could not be built. Please try again later."
+      exit 1
+    fi
+    for old in "$STATE"/build-*; do [ "$old" = "$out" ] || rm -f "$old"; done
+  fi
+  [ $SETUP = 1 ] && exit 0
+  exec "$out/bin/see-by-ear" "$@"
+fi
+
+# No Nix: Python with a private set of libraries. It can use the computer's
+# own Speech Dispatcher library (python3-speechd), so it is set up with them.
+command -v python3 >/dev/null 2>&1 || { tell "See by Ear needs Python 3. Please install python3, then start it again."; exit 1; }
+py=$STATE/python
+want="pygame-ce numpy onnxruntime piper-tts"
+if [ ! -x "$py/bin/python" ] || [ "$(cat "$py/ready" 2>/dev/null)" != "$want" ]; then
+  tell "See by Ear is getting ready. The first time takes a few minutes."
+  rm -rf "$py"
+  python3 -m venv --system-site-packages "$py" || { tell "Python could not make a place for See by Ear. Please install python3-venv."; exit 1; }
+  "$py/bin/python" -m pip install --quiet --upgrade pip >/dev/null 2>&1 || true
+  # shellcheck disable=SC2086
+  "$py/bin/python" -m pip install --quiet $want || { tell "See by Ear could not download what it needs. Please try again later."; exit 1; }
+  echo "$want" > "$py/ready"
+fi
+voices=$STATE/voices
+mkdir -p "$voices"
+hf=https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US
+grep -v '^#' "$HERE/voices.txt" | while read -r sum path; do
+  f=$voices/$(basename "$path")
+  if ! echo "$sum  $f" | sha256sum -c --quiet - >/dev/null 2>&1; then
+    curl -fsSL --retry 3 -o "$f.part" "$hf/$path" && mv "$f.part" "$f" || { rm -f "$f.part"; echo "Could not download $path; the game uses another voice."; }
+  fi
+done
+[ $SETUP = 1 ] && exit 0
+export SEE_BY_EAR_VOICES=$voices
+exec "$py/bin/python" "$HERE/see_by_ear.py" "$@"
