@@ -23,7 +23,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 APP = "See by Ear"
-VERSION = "3.4.0"
+VERSION = "3.5.0"
 SR = 48000
 CHUNK = 2048
 TWO_PI = 2 * math.pi
@@ -215,7 +215,7 @@ SETTING_NAMES = {
 }
 DEFAULTS = dict(stage=0, edge="rumble", guide="soft", speed="auto", difficulty="easy", voice="reader",
                 engine_vol=1.0, volume=0.7, rate="reader", echo="on", bombs="on", targets="on", nitrous_road="on",
-                aim_help="on", quick_start="off", device="computer", ask_device="on")
+                aim_help="on", quick_start="off", device="computer", ask_device="on", seated="on")
 PROGRESS = dict(cash=0, owned=["hatch"], vehicle="hatch", upgrades={}, achievements=[], passed=[],
                 total_coins=0, powerups=0, puppies=0, targets=0, bombs_shot=0, nitros=0, top_kmh=0,
                 distance=0.0, trials={}, range_best=0)
@@ -245,7 +245,7 @@ HELP_LINES = [
     "Finishing a stage wins cash. Passing a stage for the first time pays double.",
     "Time trials are on the main menu. Race a stage you have passed against the clock for a gold, silver or bronze medal and extra cash. Beating your best time pays a bonus.",
     "The shooting range is on the main menu. You stand still for 45 seconds. Left and Right turn your aim. Targets hum from where they are. When you are lined up the hum goes higher. Press F, Space or Enter to shoot. Do not shoot the ticking bombs.",
-    "Spend cash in the Shop on new vehicles, and in Upgrades to make your vehicle better. Pick which vehicle to drive in the Garage.",
+    "Spend cash in the Shop on new vehicles, and in Upgrades to make your vehicle better. Pick which vehicle to drive in the Garage. In the Garage you can also get out of your vehicle and back in, or walk over and get into another one. If you got out, your next race starts with you standing next to your vehicle.",
     "Achievements are special goals. Each one gives 50 cash.",
     "While driving: F shoots. N fires nitrous. S tells your speed, where you are and how far to go. O tells the goal. P or Space pauses. H tells the keys. Escape goes back to the menu.",
     "In menus: Up and Down move, Left and Right change a setting, Enter chooses, Escape goes back.",
@@ -1173,6 +1173,14 @@ class Audio:
     def seatbelt(self, delay=0.0, buckle=True):
         self.noise(0.4 if buckle else 0.25, 0.05, self.high, 0.3, delay)
         self.partials(3200, 0.06, 0.3, [(1, 1, 1), (1.5, 0.7, 0.6)], 0.3, delay + (0.4 if buckle else 0))
+
+    def footsteps(self, n=4, delay=0.0):
+        """Walking across a garage floor: soft heel thumps with a little scuff, left and right."""
+        for i in range(n):
+            pan = -0.2 if i % 2 else 0.2
+            self.partials(random.uniform(110, 140), 0.09, 0.22, [(1, 1, 1), (2.3, 0.4, 0.5), (3.7, 0.2, 0.3)],
+                          pan, delay + i * 0.45)
+            self.noise(0.07, 0.05, self.mid, pan, delay + i * 0.45 + 0.01)
 
     def kickstand(self, delay=0.0):
         self.partials(420, 0.25, 0.4, [(1, 1, 1), (2.4, 0.6, 0.5), (4.1, 0.3, 0.3)], 0.2, delay)
@@ -2176,13 +2184,59 @@ class Game:
 
     def garage_items(self):
         items = []
+        seated = self.settings["seated"] == "on"
+        tap = "Tap again" if self.phone() else "Enter"
         for vid in self.progress["owned"]:
             v = VEHICLE[vid]
-            now = ", driving now" if vid == self.progress["vehicle"] else ""
-            items.append(Item(f"{v['name']}{now}. {v['desc']}",
-                              enter=lambda vid=vid: self.choose_vehicle(vid),
-                              focus=lambda vid=vid: self.preview_engine(vid)))
+            on = "on" if vid == "motorcycle" else "in"
+            if vid == self.progress["vehicle"]:
+                if seated:
+                    text = f"{v['name']}, you are {on} it. {tap} gets you {'off' if on == 'on' else 'out'}. {v['desc']}"
+                else:
+                    text = f"{v['name']}, you are standing next to it. {tap} gets you {on}. {v['desc']}"
+                enter = self.garage_seat
+            else:
+                text = f"{v['name']}. {tap} gets you {on} it to drive it. {v['desc']}"
+                enter = (lambda vid=vid: self.choose_vehicle(vid))
+            items.append(Item(text, enter=enter, focus=lambda vid=vid: self.preview_engine(vid)))
         return items
+
+    def get_in_sound(self, vid, delay=0.0):
+        a = self.audio
+        if vid == "motorcycle":
+            a.seat(delay)
+            a.kickstand(delay + 0.5)
+        else:
+            a.door_open(delay)
+            a.seat(delay + 0.4)
+            a.door_close(delay + 0.9)
+            a.seatbelt(delay + 1.3)
+
+    def get_out_sound(self, vid, delay=0.0):
+        a = self.audio
+        if vid == "motorcycle":
+            a.kickstand(delay)
+            a.seat(delay + 0.3)
+        else:
+            a.seatbelt(delay, buckle=False)
+            a.door_open(delay + 0.3)
+            a.door_close(delay + 1.0)
+
+    def garage_seat(self):
+        """Get in or out of the vehicle you drive, right there in the garage."""
+        vid = self.progress["vehicle"]
+        v = VEHICLE[vid]
+        self.preview = None
+        if self.settings["seated"] == "on":
+            self.settings["seated"] = "off"
+            self.get_out_sound(vid)
+            self.say(f"You got {'off' if vid == 'motorcycle' else 'out of'} the {v['name']}. "
+                     "Your next race starts with you standing next to it.")
+        else:
+            self.settings["seated"] = "on"
+            self.get_in_sound(vid)
+            self.say(f"You got {'on' if vid == 'motorcycle' else 'in'} the {v['name']}.")
+        _save(config_path(), self.settings)
 
     def shop_items(self):
         p = self.progress
@@ -2343,11 +2397,21 @@ class Game:
         _save(config_path(), self.settings)
 
     def choose_vehicle(self, vid):
+        old = self.progress["vehicle"]
+        self.preview = None
+        self.audio.silence()
+        delay = 0.0
+        if self.settings["seated"] == "on":       # get out of the old one and walk over
+            self.get_out_sound(old)
+            delay = 1.4
+        self.audio.footsteps(4, delay)
+        self.get_in_sound(vid, delay + 1.9)
         self.progress["vehicle"] = vid
+        self.settings["seated"] = "on"
+        _save(config_path(), self.settings)
         self.save()
         self.audio.engine.configure(self.vehicle()["engine"])
-        self.audio.click()
-        self.say(f"You are now driving the {self.vehicle()['name']}.")
+        self.say(f"You got {'on' if vid == 'motorcycle' else 'in'} the {self.vehicle()['name']}. You are now driving it.")
 
     def buy_vehicle(self, vid):
         v, p = VEHICLE[vid], self.progress
@@ -2572,12 +2636,13 @@ class Game:
                       next_shot=0.0, top_kmh=0.0)
         nitro = (f" You have {bottles} nitrous {'bottle' if bottles == 1 else 'bottles'}. Press N to fire one."
                  if bottles else "")
-        if self.settings["quick_start"] == "on" or self.phone():
+        if (self.settings["quick_start"] == "on" or self.phone()) and self.settings["seated"] == "on":
             self.g.update(in_car=True, engine_on=True, eng_level=1.0)
             where = (f" You are {'on' if self.is_bike() else 'in'} your {v['name']} with the engine running. "
                      + ("Tap the screen to start the race." if self.phone() else "Press Enter to start the race."))
         else:
-            where = f" You are standing next to your {v['name']}. Press E to get in."
+            where = f" You are standing next to your {v['name']}. " + ("Tap the screen to get in." if self.phone()
+                                                                       else "Press E to get in.")
         if trial:
             gold, silver, bronze = self.medal_times(i)
             self.title = f"Time trial: {st['name']}"
@@ -2662,7 +2727,7 @@ class Game:
         s = self.state
         if s == "ready":
             if not self.g["in_car"]:
-                self.say(f"Get in your {self.vehicle()['name']} first. Press E.")
+                self.toggle_in_out()
             elif not self.g["engine_on"]:
                 self.toggle_engine()
             else:
@@ -2739,6 +2804,8 @@ class Game:
                          "Stop first before you get out. Hold Down to brake, or press I to turn off the engine.")
                 return
             g["in_car"] = False
+            self.settings["seated"] = "off"
+            _save(config_path(), self.settings)
             if self.is_bike():
                 a.kickstand()
                 a.seat(0.3)
@@ -2747,10 +2814,14 @@ class Game:
                 a.door_open(0.3)
                 a.door_close(1.0)
             running = " The engine is still running." if g["engine_on"] else ""
-            back = " Press E to get back on." if self.is_bike() else " Press E to get back in."
+            key = "Tap the screen" if self.phone() else "Press E"
+            back = f" {key} to get back on." if self.is_bike() else f" {key} to get back in."
             self.say(f"You got {'off' if self.is_bike() else 'out of'} the {v['name']}.{running}{back}")
             return
         g["in_car"] = True
+        if self.settings["seated"] != "on":
+            self.settings["seated"] = "on"
+            _save(config_path(), self.settings)
         if self.is_bike():
             a.seat()
             a.kickstand(0.5)
@@ -3517,7 +3588,7 @@ class Game:
         if k == pygame.K_o:
             self.say(self.stage["goal"])
             return
-        if s in ("ready", "countdown", "driving") and k == pygame.K_e and not self.phone():
+        if s in ("ready", "countdown", "driving") and k == pygame.K_e:
             self.toggle_in_out()
         elif s in ("ready", "countdown", "driving") and k == pygame.K_i:
             self.toggle_engine()

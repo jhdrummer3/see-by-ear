@@ -32,7 +32,7 @@ final class Game {
 
     // settings
     int stageSetting;
-    String device, askDevice;
+    String device, askDevice, seated;
     String difficulty, edge, guide, speed, speech, tilt, orientation, steer, echo, bombsOpt, targetsOpt, nitrousRoad, aimHelp, quickStart;
     double engineVol, volume, rate;
 
@@ -128,6 +128,7 @@ final class Game {
         quickStart = p.getString("quick_start", "off");
         device = p.getString("device", "phone");
         askDevice = p.getString("ask_device", "on");
+        seated = p.getString("seated", "on");
         orientation = p.getString("orientation", "landscape");
         engineVol = Double.parseDouble(p.getString("engine_vol", "1.0"));
         volume = Double.parseDouble(p.getString("volume", "0.7"));
@@ -188,7 +189,7 @@ final class Game {
             .putString("guide", guide).putString("speed", speed).putString("speech", speech).putString("tilt", tilt).putString("orientation", orientation)
             .putString("steer2", steer).putString("echo", echo).putString("bombs", bombsOpt).putString("targets", targetsOpt)
             .putString("nitrous_road", nitrousRoad).putString("aim_help", aimHelp).putString("quick_start", quickStart)
-            .putString("device", device).putString("ask_device", askDevice)
+            .putString("device", device).putString("ask_device", askDevice).putString("seated", seated)
             .putString("engine_vol", Double.toString(engineVol)).putString("volume", Double.toString(volume))
             .putString("rate", Double.toString(rate))
             .putInt("cash", cash).putInt("total_coins", totalCoins).putInt("powerups", powerupsTotal)
@@ -260,12 +261,47 @@ final class Game {
         return (label + " upgraded to level " + l[idx] + "! You have " + cash + " cash left. " + news).trim();
     }
 
+    void getInSound(String vid, double d) {
+        if (vid.equals("motorcycle")) { a.seat(d); a.kickstand(d + 0.5); }
+        else { a.doorOpen(d); a.seat(d + 0.4); a.doorClose(d + 0.9); a.seatbelt(d + 1.3, true); }
+    }
+
+    void getOutSound(String vid, double d) {
+        if (vid.equals("motorcycle")) { a.kickstand(d); a.seat(d + 0.3); }
+        else { a.seatbelt(d, false); a.doorOpen(d + 0.3); a.doorClose(d + 1.0); }
+    }
+
+    /** Get out of the vehicle you drive and walk over to another one in the garage. */
     String chooseVehicle(String vid) {
+        previewT = -1;
+        a.silence();
+        double d = 0;
+        if (seated.equals("on")) { getOutSound(vehicleId, 0); d = 1.4; }
+        a.footsteps(4, d);
+        getInSound(vid, d + 1.9);
         vehicleId = vid;
+        seated = "on";
         save();
         a.engine.configure(vehicle());
-        a.click();
-        return "You are now driving the " + vehicle().name + ".";
+        return "You got " + (vid.equals("motorcycle") ? "on" : "in") + " the " + vehicle().name + ". You are now driving it.";
+    }
+
+    /** Get in or out of the vehicle you drive, right there in the garage. */
+    String garageSeat() {
+        previewT = -1;
+        a.silence();
+        Data.Vehicle v = vehicle();
+        boolean bike = vehicleId.equals("motorcycle");
+        if (seated.equals("on")) {
+            seated = "off";
+            save();
+            getOutSound(vehicleId, 0);
+            return "You got " + (bike ? "off" : "out of") + " the " + v.name + ". Your next race starts with you standing next to it.";
+        }
+        seated = "on";
+        save();
+        getInSound(vehicleId, 0);
+        return "You got " + (bike ? "on" : "in") + " the " + v.name + ".";
     }
 
     /** Returns words to say about new achievements, or an empty string. */
@@ -396,10 +432,10 @@ final class Game {
         state = "ready";
         String nitro = g.bottles > 0 ? " You have " + g.bottles + " nitrous " + (g.bottles == 1 ? "bottle" : "bottles") + ". Press Nitrous to fire one." : "";
         String where;
-        if (quickStart.equals("on") || isPhone()) {
+        if ((quickStart.equals("on") || isPhone()) && seated.equals("on")) {
             g.inCar = true; g.engineOn = true; g.engLevel = 1;
             where = " You are " + (isBike() ? "on" : "in") + " your " + v.name + " with the engine running. Press Start race, or tap the screen.";
-        } else where = " You are standing next to your " + v.name + ". Press Get in.";
+        } else where = " You are standing next to your " + v.name + ". Press Get in" + (isPhone() ? ", or tap the screen." : ".");
         if (trial) {
             double[] mt = medalTimes(i);
             say("Time trial, stage " + (i + 1) + ", " + stage.name + ". Reach the finish as fast as you can. Gold is "
@@ -469,12 +505,15 @@ final class Game {
                 return;
             }
             g.inCar = false;
+            seated = "off";
+            save();
             if (isBike()) { a.kickstand(0); a.seat(0.3); }
             else { a.seatbelt(0, false); a.doorOpen(0.3); a.doorClose(1.0); }
             say("You got " + (isBike() ? "off" : "out of") + " the " + v.name + "."
                 + (g.engineOn ? " The engine is still running." : "") + " Press Get in to get back " + (isBike() ? "on." : "in."));
         } else {
             g.inCar = true;
+            if (!seated.equals("on")) { seated = "on"; save(); }
             if (isBike()) { a.seat(0); a.kickstand(0.5); }
             else { a.doorOpen(0); a.seat(0.4); a.doorClose(0.9); a.seatbelt(1.3, true); }
             String where = "You are " + (isBike() ? "on" : "in") + " the " + v.name + ".";

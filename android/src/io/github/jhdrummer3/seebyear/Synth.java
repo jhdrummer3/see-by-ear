@@ -815,6 +815,14 @@ final class Synth implements Runnable {
         noiseBurst(buckle ? 0.4 : 0.25, 0.05, high, 0.3, delay, null);
         partials(3200, 0.06, 0.3, new double[][]{{1, 1, 1}, {1.5, 0.7, 0.6}}, 0.3, delay + (buckle ? 0.4 : 0));
     }
+    /** Walking across a garage floor: soft heel thumps with a little scuff, left and right. */
+    void footsteps(int n, double delay) {
+        for (int i = 0; i < n; i++) {
+            double pan = i % 2 == 1 ? -0.2 : 0.2;
+            partials(110 + rnd.nextDouble() * 30, 0.09, 0.22, new double[][]{{1, 1, 1}, {2.3, 0.4, 0.5}, {3.7, 0.2, 0.3}}, pan, delay + i * 0.45);
+            noiseBurst(0.07, 0.05, mid, pan, delay + i * 0.45 + 0.01, null);
+        }
+    }
     void kickstand(double delay) { partials(420, 0.25, 0.4, new double[][]{{1, 1, 1}, {2.4, 0.6, 0.5}, {4.1, 0.3, 0.3}}, 0.2, delay); }
     void keyTurn() { partials(3000, 0.04, 0.2, new double[][]{{1, 1, 1}, {2.2, 0.5, 0.5}}, 0.1, 0); }
     /** A starter motor whirs while the pistons push back on each compression. */
