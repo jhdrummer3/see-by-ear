@@ -782,6 +782,14 @@ final class Synth implements Runnable {
         partials(140, 0.25, 0.45, new double[][]{{1, 1, 0.6}, {2.1, 0.5, 0.4}, {3.3, 0.2, 0.3}}, pan, 0);
         scrape(0.3, 0.15, pan, 0, 23);
     }
+    /** A rival's weapon charging up: a rising whine from their direction. Steer out of line to dodge. */
+    void charge(double pan) { dry = true; sweep(300, 900, 0.8, 0.16, pan, 0); sweep(310, 920, 0.8, 0.1, pan, 0); dry = false; }
+    void enemyShot(double pan) { noiseBurst(0.05, 0.35, high, pan, 0, null); sweep(1200, 200, 0.18, 0.25, pan, 0); }
+    /** Your vehicle takes a hit: a hard metal clang and a scrape. */
+    void playerHit() {
+        partials(330, 0.4, 0.4, new double[][]{{1, 1, 0.7}, {2.4, 0.6, 0.5}, {3.9, 0.4, 0.4}, {5.6, 0.2, 0.3}}, 0, 0);
+        scrape(0.35, 0.18, 0, 0, 23);
+    }
     void rivalHit(double pan) { targetHit(pan); sweep(900, 300, 0.4, 0.12, pan, 0.05); }
     void nitroFire() { noiseBurst(0.35, 0.3, high, 0, 0, null); whoosh(1.4, 0.5, 0.05, true); sweep(90, 45, 0.5, 0.35, 0, 0); }
     /** A crowd at the finish line: voices as a swelling roar, and lots of clapping. */

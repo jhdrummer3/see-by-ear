@@ -633,6 +633,7 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
                 settingButton("Steering on the phone", Data.STEER, () -> g.steer, v -> g.steer = v);
                 settingButton("Quick start on the computer", Data.QUICK, () -> g.quickStart, v -> g.quickStart = v);
                 settingButton("Room echo", Data.ECHO, () -> g.echo, v -> { g.echo = v; synth.echo = v.equals("on"); synth.doorClose(0); });
+                settingButton("Rival racers", Data.RIVALS, () -> g.rivalsOpt, v -> g.rivalsOpt = v);
                 settingButton("Cones on the road", Data.ONOFF, () -> g.conesOpt, v -> g.conesOpt = v);
                 settingButton("Bombs on the road", Data.ONOFF, () -> g.bombsOpt, v -> g.bombsOpt = v);
                 settingButton("Puppies crossing the street", Data.ONOFF, () -> g.puppiesOpt, v -> g.puppiesOpt = v);
@@ -847,7 +848,10 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
         boolean bike = g.isBike();
         controls.addView(control(g.g.inCar ? (bike ? "Get off" : "Get out") : (bike ? "Get on" : "Get in"), x -> g.toggleInOut()));
         controls.addView(control(g.g.engineOn ? "Engine off" : "Engine on", x -> g.toggleEngine()));
-        if (st.equals("ready")) controls.addView(control("Start race", x -> g.startRace()));
+        if (st.equals("ready")) {
+            controls.addView(control("Start race", x -> g.startRace()));
+            controls.addView(control("Vehicle", x -> { g.switchVehicle(); refreshControls(); }));
+        }
         if (st.equals("driving") || st.equals("countdown")) {
             if (g.speed.equals("manual")) controls.addView(holdControl("Go", true));
             controls.addView(holdControl("Brake", false));
@@ -917,6 +921,7 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
             if (!down || e.getRepeatCount() > 0) return super.dispatchKeyEvent(e);
             switch (k) {
                 case KeyEvent.KEYCODE_F: game.fire(); return true;
+                case KeyEvent.KEYCODE_V: if (st.equals("ready")) { game.switchVehicle(); refreshControls(); } return true;
                 case KeyEvent.KEYCODE_E: game.toggleInOut(); return true;
                 case KeyEvent.KEYCODE_I: game.toggleEngine(); return true;
                 case KeyEvent.KEYCODE_N: game.fireNitrous(); return true;

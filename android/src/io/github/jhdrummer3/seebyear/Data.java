@@ -357,6 +357,10 @@ final class Data {
         {"touch", "Touch screen: the left half of the screen steers left, the right half steers right"},
         {"tilt", "Tilt the phone only"}};
     static final String[][] ONOFF = {{"on", "On"}, {"off", "Off"}};
+    static final String[][] RIVALS = {{"fight", "Race and fight: 3 rivals race you in every stage and level, and shoot at you"},
+        {"race", "Race only: rivals race you but do not shoot"}, {"off", "Off: rivals only in career races"}};
+    static final int RIVAL_HP = 3, WRECK_CASH = 50;   // hits a vehicle takes before it explodes; cash for blowing up a rival
+    static final int[] PLACE_CASH = {0, 100, 50, 25};  // for finishing 1st, 2nd or 3rd in a stage or level
     static final String[][] DEVICE = {{"phone", "Phone, touch controls with no getting in or starting the engine"},
         {"computer", "Computer, keyboard controls with E to get in and I to start the engine"}};
     static final String[][] YESNO = {{"on", "Yes"}, {"off", "No"}};
@@ -377,6 +381,8 @@ final class Data {
         "In Settings you can turn the room echo, cones, bombs, targets, puppies, nitrous bottles on the road and aim help on or off.",
         "Stage 11 is the Straightaway: a long, straight road with no curves, cones or bombs. Straightaway challenges on the main menu ask you to reach a speed, sometimes with a certain mod on, or to collect coins.",
         "Career: four chapters, Rookie, Street, Pro and Legend, with four events each. Some are races against rivals. You hear each rival's engine from where they are: ahead of you it is clear, behind you it is muffled, and it pans to their side. The game tells you when you pass someone or they pass you, and Status tells your place. Press Fire to shoot a rival ahead of you and slow them down. Other events ask you to collect coins, shoot, drive a clean run or beat a time. Finishing a chapter pays a big bonus and opens the next one.",
+        "Rival racers: 3 rivals race you in every stage and level. You hear each one's engine from where they are, and finishing 1st, 2nd or 3rd pays extra cash. In Race and fight, the default, they shoot at you: you hear a rising charge-up whine from their direction, then the shot. Steer out of line with them to dodge. Three hits and your vehicle explodes, which counts as a crash. You can shoot them too with Fire: three hits and their vehicle explodes and they are out of the race, for 50 cash. Change this in Settings under Rival racers.",
+        "Before any race, on the start line, press Vehicle to switch to another vehicle you own.",
         "Missions are goals that pay cash once, like shooting 4 bombs in one race.",
         "Levels: there are 1000 of them, on the main menu. They get longer, faster and twistier as you go, with cones from level 6, bombs from level 30 and targets from level 40. Every 25th level is a straight sprint, and every 50th is a boss level with everything at once that pays triple. Pass a level to open the next one.",
         "Mods change your vehicle: a bigger engine, a turbocharger or supercharger, a sport exhaust, a racing gearbox, a lightweight body, racing brakes, off-road suspension and armor plating. Buy a part once, then put it on or take it off for free. The turbo whistles and goes pssh when you shift, the supercharger whines, and the exhaust pops.",

@@ -99,6 +99,15 @@ next race starts with you standing next to your vehicle.
   fast, it jumps out of the way and the game asks you to slow down.
 - 33 achievements, each worth 50 cash, including Puppy Protector,
   Sharpshooter, Bomb Squad, Gold Rush and Speed Demon.
+- Rival racers: 3 rivals race you in every stage and level, and finishing
+  1st, 2nd or 3rd pays extra cash. In Race and fight, the default, they shoot
+  at you: a rising charge-up whine comes from their direction before each
+  shot, so you can steer out of line to dodge. Three hits and your vehicle
+  explodes, which counts as a crash. Shoot them back: three hits and their
+  vehicle explodes and they are out of the race, for 50 cash. Settings can
+  make it race only, or turn rivals off outside the career.
+- Change vehicle on the start line of any race: press V, or Vehicle on the
+  phone, to switch to another vehicle you own.
 - Career: four chapters (Rookie, Street, Pro and Legend) of four events each:
   races against rival drivers you hear around you, and coin, shooting,
   clean-run and time events. Shoot a rival ahead of you to slow them down.

@@ -854,7 +854,7 @@ final class GameView extends View implements Choreographer.FrameCallback {
         label(c, "Cash " + g.cash, 30, rgb(120, 255, 140), vw - 250, 26, Paint.Align.LEFT);
         String info = "Coins " + r.coins + "  Pups " + r.puppies + (g.stage.cones > 0 ? "  Cones " + r.cones : "")
             + (g.stage.targets > 0 ? "  Hits " + r.targets : "")
-            + (g.rivals.isEmpty() ? "" : "  Pos " + r.pos + "/" + (g.rivals.size() + 1))
+            + (g.rivals.isEmpty() ? "" : "  Pos " + r.pos + (g.fight ? "  HP " + r.hp : ""))
             + (g.timeLimit > 0 ? "  " + Math.max(0, Math.round(g.timeLimit - r.time)) + "s" : "");
         label(c, info, 20, 0xFFFFFFFF, vw - 250, 50, Paint.Align.LEFT);
         float y = 84;
