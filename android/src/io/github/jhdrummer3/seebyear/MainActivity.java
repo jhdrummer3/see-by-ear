@@ -683,13 +683,13 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
             case "settings":
                 title = heading("Settings");
                 menuBox.addView(title);
+                settingButton("Self voicing", Data.SPEECH, () -> g.speech, v -> g.speech = v);
                 settingButton("Edge of the road sound", Data.EDGE, () -> g.edge, v -> g.edge = v);
                 menuBox.addView(button("Try the edge sound", x -> { say("Left side, then right side."); synth.previewEdge(g.edge, 1.2); }));
                 settingButton("Guide ping from the middle of the road", Data.GUIDE, () -> g.guide, v -> g.guide = v);
                 settingButton("Speed control", Data.SPEED, () -> g.speed, v -> g.speed = v);
                 settingButton("Engine sound", Data.ENGINE_VOL, () -> num(g.engineVol), v -> g.engineVol = Double.parseDouble(v));
                 settingButton("Game volume", Data.VOLUME, () -> num(g.volume), v -> { g.volume = Double.parseDouble(v); synth.master = (float) g.volume; synth.tone(660, 0.2, 0.35); });
-                settingButton("Game speech", Data.SPEECH, () -> g.speech, v -> g.speech = v);
                 settingButton("Phone voice speed", Data.RATE, () -> num(g.rate), v -> g.rate = Double.parseDouble(v));
                 settingButton("Screen direction", Data.ORIENTATION, () -> g.orientation, v -> { g.orientation = v; applyOrientation(); });
                 settingButton("Playing on", Data.DEVICE, () -> g.device, v -> g.device = v);

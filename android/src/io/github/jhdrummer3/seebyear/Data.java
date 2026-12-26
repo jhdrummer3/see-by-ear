@@ -346,8 +346,10 @@ final class Data {
     static final String[][] SPEED = {{"auto", "Automatic, you only steer"}, {"manual", "Buttons, Go and Brake"}};
     static final String[][] ENGINE_VOL = {{"1.0", "Full"}, {"0.5", "Quiet"}, {"0.0", "Off"}};
     static final String[][] VOLUME = {{"0.45", "Low"}, {"0.7", "Medium"}, {"1.0", "High"}};
-    static final String[][] SPEECH = {{"auto", "TalkBack when it is on, otherwise the game speaks for itself"},
-        {"voice", "The game always speaks for itself, with the phone voice"}, {"talkback", "Always TalkBack"}};
+    // Self voicing: whether the game speaks for itself, or TalkBack speaks for it.
+    static final String[][] SPEECH = {{"auto", "Automatic: on when TalkBack is off, off when TalkBack is on"},
+        {"voice", "On: the game always speaks for itself, with the phone's voice"},
+        {"talkback", "Off: TalkBack speaks for the game"}};
     // Explicit trash talk, only when Rival taunts is set to Explicit. Swearing and insults, for adults.
     static final String[][] TAUNTS_EXPLICIT = {
         {"You are going down, asshole!", "Get ready to eat my exhaust, you slow piece of shit!", "I am gonna kick your ass!", "Hope you said goodbye to your crappy car!", "Come on, dumbass!"},
@@ -411,7 +413,7 @@ final class Data {
         "Rival racers: 3 rivals race you in every stage and level. You hear each one's engine from where they are, and finishing 1st, 2nd or 3rd pays extra cash. In Race and fight, the default, they shoot at you: you hear a rising charge-up whine from their direction, then the shot. Steer out of line with them to dodge. Three hits and your vehicle explodes, which counts as a crash. You can shoot them too with Fire: three hits and their vehicle explodes and they are out of the race, for 50 cash. Change this in Settings under Rival racers.",
         "Before any race, on the start line, press Vehicle to switch to another vehicle you own.",
         "Rivals mock you with friendly trash talk when they pass you, hit you or beat you. In Settings under Rival taunts you can turn them off, or choose Explicit, where they swear and talk crude trash, for adults.",
-        "The game speaks for itself. With TalkBack off, tap a menu item once to hear it and again to choose it. Tap a line of text to hear it.",
+        "The game speaks for itself. With TalkBack off, tap a menu item once to hear it and again to choose it. Tap a line of text to hear it. Self voicing in Settings can be Automatic (on when TalkBack is off), On, or Off, where TalkBack speaks for the game.",
         "Missions are goals that pay cash once, like shooting 4 bombs in one race.",
         "Levels: there are 1000 of them, on the main menu. They get longer, faster and twistier as you go, with cones from level 6, bombs from level 30 and targets from level 40. Every 25th level is a straight sprint, and every 50th is a boss level with everything at once that pays triple. Pass a level to open the next one.",
         "Mods change your vehicle: a bigger engine, a turbocharger or supercharger, a sport exhaust, a racing gearbox, a lightweight body, racing brakes, off-road suspension and armor plating. Buy a part once, then put it on or take it off for free. The turbo whistles and goes pssh when you shift, the supercharger whines, and the exhaust pops.",

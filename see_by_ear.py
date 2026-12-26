@@ -25,7 +25,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 APP = "See by Ear"
-VERSION = "3.18.0"
+VERSION = "3.19.0"
 SR = 48000
 CHUNK = 2048
 TWO_PI = 2 * math.pi
@@ -416,6 +416,8 @@ CHOICES = {
               [("natural", "Natural voice, built into the game, with a different voice for each rival"),
                ("reader", "Same as my screen reader"), ("default", "Speech Dispatcher default"), ("rhvoice", "RHVoice"),
                ("openevv", "OpenEVV"), ("espeak-ng", "eSpeak NG")]),
+    "self_voicing": [("on", "On: the game speaks for itself, with its own voice"),
+                     ("off", "Off: your screen reader speaks for the game")],
     "device": [("computer", "Computer, keyboard controls"),
                ("phone", "Phone, touch controls with no getting in or starting the engine")],
     "ask_device": [("on", "Yes"), ("off", "No")],
@@ -438,14 +440,15 @@ CHOICES = {
 SETTING_NAMES = {
     "difficulty": "Difficulty", "edge": "Edge of the road sound", "guide": "Guide ping from the middle of the road",
     "speed": "Speed control", "engine_vol": "Engine sound", "volume": "Game volume", "rate": "Speech speed", "voice": "Game voice",
-    "device": "Playing on", "ask_device": "Ask phone or computer at launch", "touch_steer": "Touch steering",
+    "self_voicing": "Self voicing", "device": "Playing on", "ask_device": "Ask phone or computer at launch", "touch_steer": "Touch steering",
     "echo": "Room echo", "bombs": "Bombs on the road", "targets": "Targets on the road",
     "nitrous_road": "Nitrous bottles on the road", "aim_help": "Aim help", "quick_start": "Quick start",
     "cones": "Cones on the road", "puppies": "Puppies crossing the street", "rivals": "Rival racers", "taunts": "Rival taunts",
 }
 DEFAULTS = dict(stage=0, edge="rumble", guide="soft", speed="auto", difficulty="easy", voice="natural", voice_v2=0,
                 engine_vol=1.0, volume=0.7, rate="reader", echo="on", bombs="on", targets="on", nitrous_road="on", cones="on", puppies="on", rivals="fight", taunts="on",
-                aim_help="on", quick_start="off", device="computer", ask_device="on", seated="on", touch_steer="joystick", level_pick=1)
+                aim_help="on", quick_start="off", device="computer", ask_device="on", seated="on", touch_steer="joystick", level_pick=1,
+                self_voicing="on")
 PROGRESS = dict(cash=0, owned=["hatch"], vehicle="hatch", upgrades={}, achievements=[], passed=[],
                 total_coins=0, powerups=0, puppies=0, targets=0, bombs_shot=0, nitros=0, top_kmh=0,
                 distance=0.0, trials={}, range_best=0, mods={}, missions=[], career={}, career_wins=0,
@@ -481,7 +484,7 @@ HELP_LINES = [
     "Career is on the main menu: four chapters, Rookie, Street, Pro and Legend, with four events each. Some events are races against rivals. You hear each rival's engine from where they are: ahead of you it is clear, behind you it is muffled, and it pans to their side of the road. The game tells you when you pass someone or they pass you, and S tells your place. Shoot a rival ahead of you with F to slow them down for 2 seconds. Other events ask you to collect coins, shoot targets and bombs, drive a clean run, or beat a time. Finishing every event in a chapter pays a big bonus and opens the next one.",
     "Rival racers: 3 rivals race you in every stage and level. You hear each one's engine from where they are, and finishing 1st, 2nd or 3rd pays extra cash. In Race and fight, the default, they shoot at you: you hear a rising charge-up whine from their direction, then the shot. Steer out of line with them to dodge. Three hits and your vehicle explodes, which counts as a crash. You can shoot them too with F: three hits and their vehicle explodes and they are out of the race, for 50 cash. Change this in Settings under Rival racers.",
     "Rivals mock you with friendly trash talk when they pass you, hit you or beat you. In Settings under Rival taunts you can turn them off, or choose Explicit, where they swear and talk crude trash, for adults.",
-    "The game speaks for itself: you do not need a screen reader. On Linux it uses Speech Dispatcher, and on Windows NVDA when it is running or the Windows voice.",
+    "The game speaks for itself: you do not need a screen reader. Self voicing in Settings turns this off, so that your screen reader speaks for the game instead: Linda or Orca's voice through Speech Dispatcher on Linux, and NVDA on Windows.",
     "Before any race, on the start line, press V, or the Vehicle button, to switch to another vehicle you own.",
     "Missions are goals that pay cash once, like shooting 4 bombs in one race. See them in Missions on the main menu.",
     "Levels: there are 1000 of them, on the main menu. They get longer, faster and twistier as you go, with cones from level 6, bombs from level 30 and targets from level 40. Every 25th level is a straight sprint, and every 50th is a boss level with everything at once that pays triple. Pass a level to open the next one.",
@@ -2724,7 +2727,7 @@ class Game:
         self.screen = pygame.display.set_mode((960, 640), pygame.RESIZABLE)
         pygame.display.set_caption(APP)
         self.view = View(self)
-        self.speech = Speech(self.settings["voice"], self.settings["rate"])
+        self.speech = Speech(self.speech_voice(), self.settings["rate"])
         self.audio = Audio(self.settings["volume"])
         self.audio.echo = self.settings["echo"] == "on"
         self.audio.engine.configure(self.engine_spec())
@@ -2800,6 +2803,11 @@ class Game:
 
     def save(self):
         _save(progress_path(self.profiles["active"]), self.progress)
+
+    def speech_voice(self):
+        """With self voicing off, the screen reader speaks for the game: Speech Dispatcher with the
+        screen reader's voice on Linux, NVDA on Windows (or the Windows voice when NVDA is not running)."""
+        return self.settings["voice"] if self.settings["self_voicing"] == "on" else "reader"
 
     def choice_label(self, key):
         for v, label in CHOICES[key]:
@@ -3297,7 +3305,7 @@ class Game:
 
     def settings_items(self):
         items = []
-        for key in ("device", "ask_device", "touch_steer", "voice", "rate", "edge", "guide", "speed", "engine_vol", "volume", "echo",
+        for key in ("self_voicing", "device", "ask_device", "touch_steer", "voice", "rate", "edge", "guide", "speed", "engine_vol", "volume", "echo",
                     "quick_start",
                     "rivals", "taunts", "cones", "bombs", "targets", "puppies", "nitrous_road", "aim_help"):
             ch = (lambda step, key=key: self.change_setting(key, step))
@@ -3382,8 +3390,8 @@ class Game:
         vals = [v for v, _ in CHOICES[key]]
         i = vals.index(self.settings[key]) if self.settings[key] in vals else 0
         self.settings[key] = vals[(i + step) % len(vals)]
-        if key in ("rate", "voice"):
-            self.speech.configure(self.settings["voice"], self.settings["rate"])
+        if key in ("rate", "voice", "self_voicing"):
+            self.speech.configure(self.speech_voice(), self.settings["rate"])
         if key == "echo":
             self.audio.echo = self.settings["echo"] == "on"
             self.audio.door_close()

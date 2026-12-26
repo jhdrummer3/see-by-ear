@@ -194,6 +194,12 @@ own voice on Android. On the phone with TalkBack off, tap a menu item once
 to hear it and again to choose it, and tap a line of text to hear it; with
 TalkBack on, TalkBack reads the menus as usual.
 
+Self voicing is the first item in Settings. On (the default), the game
+speaks for itself. Off, your screen reader speaks for the game: Linda or
+Orca's voice and speed through Speech Dispatcher on Linux, and NVDA on
+Windows (the Windows voice when NVDA is not running). On the phone it can
+be Automatic (on when TalkBack is off), On, or Off, where TalkBack speaks.
+
 ## Screen readers
 
 On Linux the game talks through Speech Dispatcher with the same voice and
