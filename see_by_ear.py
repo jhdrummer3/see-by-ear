@@ -23,7 +23,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 APP = "See by Ear"
-VERSION = "3.6.0"
+VERSION = "3.7.0"
 SR = 48000
 CHUNK = 2048
 TWO_PI = 2 * math.pi
@@ -193,8 +193,10 @@ CHOICES = {
     "engine_vol": [(1.0, "Full"), (0.5, "Quiet"), (0.0, "Off")],
     "volume": [(0.45, "Low"), (0.7, "Medium"), (1.0, "High")],
     "rate": [("reader", "Same as my screen reader"), (0, "Normal"), (35, "Fast"), (70, "Very fast"), (-30, "Slow")],
-    "voice": [("reader", "Same as my screen reader"), ("default", "Speech Dispatcher default"), ("rhvoice", "RHVoice"),
-              ("openevv", "OpenEVV"), ("espeak-ng", "eSpeak NG")],
+    "voice": ([("reader", "My screen reader, NVDA, when it is running, otherwise the Windows voice"),
+               ("default", "Always the Windows voice")] if sys.platform == "win32" else
+              [("reader", "Same as my screen reader"), ("default", "Speech Dispatcher default"), ("rhvoice", "RHVoice"),
+               ("openevv", "OpenEVV"), ("espeak-ng", "eSpeak NG")]),
     "device": [("computer", "Computer, keyboard controls"),
                ("phone", "Phone, touch controls with no getting in or starting the engine")],
     "ask_device": [("on", "Yes"), ("off", "No")],
@@ -268,7 +270,13 @@ def clamp(v, a, b):
 
 
 # ---------------------------------------------------------------- saving
+WINDOWS = sys.platform == "win32"
+
+
 def _path(env, fallback, name):
+    if WINDOWS:   # settings and progress live in the user's AppData folder
+        base = os.environ.get("APPDATA") or os.path.expanduser("~")
+        return os.path.join(base, "See by Ear", name)
     base = os.environ.get(env) or os.path.expanduser(fallback)
     return os.path.join(base, "see-by-ear", name)
 
@@ -385,13 +393,48 @@ class Speech:
     waits for the game instead of cutting it off."""
 
     def __init__(self, voice="reader", rate="reader"):
-        self.mode = os.environ.get("SEE_BY_EAR_SPEECH", "speechd")
+        self.mode = os.environ.get("SEE_BY_EAR_SPEECH", "windows" if WINDOWS else "speechd")
         self.client = None
+        self.nvda = self.sapi = None
         self.last = ""
         self.voice, self.rate = voice, rate
         self.connect()
 
+    def connect_windows(self):
+        """On Windows: NVDA when it is running (through its controller library, shipped with the
+        game), otherwise the Windows voice (SAPI)."""
+        import ctypes
+        here = os.path.dirname(os.path.abspath(__file__))
+        if self.nvda is None:
+            try:
+                self.nvda = ctypes.windll.LoadLibrary(os.path.join(here, "nvdaControllerClient.dll"))
+            except OSError as e:
+                print("NVDA support is not available:", e, file=sys.stderr)
+                self.nvda = False
+        try:
+            if self.sapi is None:
+                import comtypes.client
+                self.sapi = comtypes.client.CreateObject("SAPI.SpVoice", dynamic=True)
+        except Exception as e:
+            print("The Windows voice is not available:", e, file=sys.stderr)
+            self.sapi = False
+        if self.sapi:
+            try:
+                rate = 0 if self.rate == "reader" else int(self.rate)
+                self.sapi.Rate = max(-10, min(10, round(rate / 10)))
+            except Exception as e:
+                print("Could not set the Windows voice speed:", e, file=sys.stderr)
+
+    def use_nvda(self):
+        try:
+            return bool(self.nvda) and self.voice == "reader" and self.nvda.nvdaController_testIfRunning() == 0
+        except Exception:
+            return False
+
     def connect(self):
+        if self.mode == "windows":
+            self.connect_windows()
+            return
         if self.mode != "speechd":
             return
         self.close()
@@ -422,6 +465,16 @@ class Speech:
 
     def say(self, text):
         self.last = text
+        if self.mode == "windows":
+            try:
+                if self.use_nvda():
+                    self.nvda.nvdaController_cancelSpeech()
+                    self.nvda.nvdaController_speakText(text)
+                elif self.sapi:
+                    self.sapi.Speak(text, 3)   # speak now, without waiting, cutting off the last message
+            except Exception as e:
+                print("Speech failed:", e, file=sys.stderr)
+            return
         if self.client:
             try:
                 self.client.cancel()
@@ -432,6 +485,15 @@ class Speech:
             print("SAY:", text, flush=True)
 
     def stop(self):
+        if self.mode == "windows":
+            try:
+                if self.use_nvda():
+                    self.nvda.nvdaController_cancelSpeech()
+                elif self.sapi:
+                    self.sapi.Speak("", 3)
+            except Exception:
+                pass
+            return
         if self.client:
             try:
                 self.client.cancel()
