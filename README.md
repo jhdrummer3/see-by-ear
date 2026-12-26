@@ -64,8 +64,12 @@ next race starts with you standing next to your vehicle.
 
 ## Playing
 
-- Ten stages: First drive, Country curves, Coin hunt, Cone alley, Night run,
-  Desert highway, Target practice, Mountain pass, Bomb alley and Grand finale.
+- Eleven stages: First drive, Country curves, Coin hunt, Cone alley, Night run,
+  Desert highway, Target practice, Mountain pass, Bomb alley, Grand finale and
+  the Straightaway, a long straight road with no curves, cones or bombs.
+- Straightaway challenges: reach 150, 200 or 300 kilometers an hour, reach
+  220 with a turbo or supercharger on, or 240 with the bigger engine on, or
+  collect 14 coins.
 - Earn cash: 10 for each coin, a prize for passing a stage (double the first
   time), a bonus for clean driving, 20 for each target and 25 for each bomb
   you shoot.
@@ -169,7 +173,7 @@ anywhere in the game.
   and Back goes to the menu. In menus the D-pad moves, A chooses and B goes
   back.
 
-Settings also let you turn on or off the room echo, bombs, targets,
+Settings also let you turn on or off the room echo, cones, bombs, targets, puppies,
 nitrous bottles on the road, aim help (the higher hum when you are lined
 up), Quick start on the computer, and touch steering.
 

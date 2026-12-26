@@ -40,8 +40,11 @@ final class Data {
             "Bombs, cones and targets. Shoot or dodge the bombs, collect 4 coins and hit no more than 3 cones."),
         new Stage("Grand finale", 3000, 120, 1.0, 15, 12, 6, 4, 125, 300, "city", true, 10, 8, 3,
             "Everything at once, at night, against the clock. Collect 6 coins, hit 3 targets, and hit no more than 4 cones before time runs out."),
+        new Stage("Straightaway", 3000, 160, 0, 16, 0, 10, 99, 0, 200, "desert", false, 0, 0, 0,
+            "A long, straight road with no curves, cones or bombs. Go as fast as your vehicle can, and collect at least 10 coins."),
     };
-    static final int[] PUPPIES = {1, 2, 2, 2, 3, 2, 2, 3, 2, 3};
+    static final int STRAIGHT = 10;   // the Straightaway's place in STAGES
+    static final int[] PUPPIES = {1, 2, 2, 2, 3, 2, 2, 3, 2, 3, 0};
 
     static final class Difficulty {
         final String id, label;
@@ -155,14 +158,26 @@ final class Data {
 
     // Career: chapters of events. kind: race, coins, clean, shoot or time.
     static final class Event {
-        final String name, kind;
+        final String name, kind, need;
         final int stage, place, rivals, target, cash;
         final double skill;
         Event(String name, int stage, String kind, int place, int rivals, double skill, int target, int cash) {
+            this(name, stage, kind, place, rivals, skill, target, cash, "");
+        }
+        Event(String name, int stage, String kind, int place, int rivals, double skill, int target, int cash, String need) {
             this.name = name; this.stage = stage; this.kind = kind; this.place = place; this.rivals = rivals;
-            this.skill = skill; this.target = target; this.cash = cash;
+            this.skill = skill; this.target = target; this.cash = cash; this.need = need;
         }
     }
+    // Straightaway challenges work like career events, as a fifth group after the chapters.
+    // A speed challenge ends the moment you reach the speed. "need" is a mod that must be on.
+    static final int STRAIGHT_C = 4;
+    static Event speed(String n, int kmh, String need, int cash) { return new Event(n, STRAIGHT, "speed", 0, 0, 0, kmh, cash, need); }
+    static final Event[] STRAIGHT_EVENTS = {
+        new Event("Coin run", STRAIGHT, "coins", 0, 0, 0, 14, 200), speed("Speed run", 150, "", 150), speed("Fast lane", 200, "", 250),
+        speed("Boost run", 220, "boost", 400), speed("Big engine run", 240, "big_engine", 450), speed("Top speed", 300, "", 600),
+    };
+    static Event[] events(int c) { return c == STRAIGHT_C ? STRAIGHT_EVENTS : CAREER[c]; }
     static Event race(String n, int st, int place, double skill, int cash) { return new Event(n, st, "race", place, 3, skill, 0, cash); }
     static Event goal(String n, int st, String kind, int target, int cash) { return new Event(n, st, kind, 0, 0, 0, target, cash); }
     static final String[] CHAPTERS = {"Rookie", "Street", "Pro", "Legend"};
@@ -294,7 +309,8 @@ final class Data {
         "Game controllers work too. The left stick or the D-pad steers. The right trigger speeds up and the left trigger brakes. A starts the race and shoots, B fires nitrous, X tells your status, Y repeats the last thing said, and Start pauses. In menus, the D-pad moves and A chooses.",
         "Touch screen steering: choose it in Settings, under Steering. Two big buttons cover the screen: the left half steers left and the right half steers right. Hold one down to steer. With TalkBack, touch the side you want and double tap, or keep your finger on it and tap with a second finger. Each tap steers a little.",
         "Touch gestures when TalkBack is off: swipe up does the next step, like get in, start the engine, start the race, then fire nitrous. Tap with two fingers to shoot.",
-        "In Settings you can turn the room echo, bombs, targets, nitrous bottles on the road and aim help on or off.",
+        "In Settings you can turn the room echo, cones, bombs, targets, puppies, nitrous bottles on the road and aim help on or off.",
+        "Stage 11 is the Straightaway: a long, straight road with no curves, cones or bombs. Straightaway challenges on the main menu ask you to reach a speed, sometimes with a certain mod on, or to collect coins.",
         "Career: four chapters, Rookie, Street, Pro and Legend, with four events each. Some are races against rivals. You hear each rival's engine from where they are: ahead of you it is clear, behind you it is muffled, and it pans to their side. The game tells you when you pass someone or they pass you, and Status tells your place. Press Fire to shoot a rival ahead of you and slow them down. Other events ask you to collect coins, shoot, drive a clean run or beat a time. Finishing a chapter pays a big bonus and opens the next one.",
         "Missions are goals that pay cash once, like shooting 4 bombs in one race.",
         "Mods change your vehicle: a bigger engine, a turbocharger or supercharger, a sport exhaust, a racing gearbox, a lightweight body, racing brakes, off-road suspension and armor plating. Buy a part once, then put it on or take it off for free. The turbo whistles and goes pssh when you shift, the supercharger whines, and the exhaust pops.",

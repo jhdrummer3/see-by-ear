@@ -35,7 +35,7 @@ final class Game {
     // settings
     int stageSetting;
     String device, askDevice, seated;
-    String difficulty, edge, guide, speed, speech, tilt, orientation, steer, echo, bombsOpt, targetsOpt, nitrousRoad, aimHelp, quickStart;
+    String difficulty, edge, guide, speed, speech, tilt, orientation, steer, echo, bombsOpt, targetsOpt, nitrousRoad, aimHelp, quickStart, conesOpt, puppiesOpt;
     double engineVol, volume, rate;
 
     // profiles
@@ -156,6 +156,8 @@ final class Game {
         targetsOpt = gs(p, "targets_on", gs(p, "targets", "on"));   // "targets" once clashed with the count of targets hit
         if (!targetsOpt.equals("off")) targetsOpt = "on";
         nitrousRoad = gs(p, "nitrous_road", "on");
+        conesOpt = gs(p, "cones_on", "on");
+        puppiesOpt = gs(p, "puppies_on", "on");
         aimHelp = gs(p, "aim_help", "on");
         quickStart = gs(p, "quick_start", "off");
         device = gs(p, "device", "phone");
@@ -243,7 +245,7 @@ final class Game {
             .putInt("stage", stageSetting).putString("difficulty", difficulty).putString("edge", edge)
             .putString("guide", guide).putString("speed", speed).putString("speech", speech).putString("tilt", tilt).putString("orientation", orientation)
             .putString("steer2", steer).putString("echo", echo).putString("bombs", bombsOpt).putString("targets_on", targetsOpt)
-            .putString("nitrous_road", nitrousRoad).putString("aim_help", aimHelp).putString("quick_start", quickStart)
+            .putString("nitrous_road", nitrousRoad).putString("cones_on", conesOpt).putString("puppies_on", puppiesOpt).putString("aim_help", aimHelp).putString("quick_start", quickStart)
             .putString("device", device).putString("ask_device", askDevice).putString("seated", seated)
             .putString("engine_vol", Double.toString(engineVol)).putString("volume", Double.toString(volume))
             .putString("rate", Double.toString(rate))
@@ -386,7 +388,29 @@ final class Game {
         return true;
     }
 
-    Data.Event eventDef() { return evC < 0 ? null : Data.CAREER[evC][evE]; }
+    Data.Event eventDef() { return evC < 0 ? null : Data.events(evC)[evE]; }
+
+    int careerCount() {
+        int n = 0;
+        for (String k : career) if (parseInt(k.split("-")[0]) < Data.CAREER.length) n++;
+        return n;
+    }
+
+    /** Starts a Straightaway challenge, or returns why it cannot start yet. */
+    String startChallenge(int e) {
+        Data.Event ev = Data.STRAIGHT_EVENTS[e];
+        List<String> on = modsOn(vehicleId);
+        if (ev.need.equals("boost") && !on.contains("turbo") && !on.contains("supercharger")) {
+            a.denied();
+            return ev.name + " needs a turbocharger or supercharger on your " + vehicle().name + ". Buy one in Mods on the main menu.";
+        }
+        if (ev.need.equals("big_engine") && !on.contains("big_engine")) {
+            a.denied();
+            return ev.name + " needs the bigger engine on your " + vehicle().name + ". Buy it in Mods on the main menu.";
+        }
+        startEvent(Data.STRAIGHT_C, e);
+        return null;
+    }
 
     String eventGoal(Data.Event ev) {
         String st = Data.STAGES[ev.stage].name;
@@ -396,6 +420,9 @@ final class Game {
             case "coins": return "Collect " + ev.target + " coins on " + st + ".";
             case "clean": return "Finish " + st + " without crashing or hitting a cone.";
             case "shoot": return "Shoot " + ev.target + " targets or bombs on " + st + ".";
+            case "speed": return "Reach " + ev.target + " kilometers an hour on the " + st
+                + (ev.need.equals("boost") ? " with a turbocharger or supercharger on" : ev.need.equals("big_engine") ? " with the bigger engine on" : "")
+                + ". Nitrous, turbo and mods help. It ends the moment you reach it.";
             default: return "Finish " + st + " in " + Math.round(medalTimes(ev.stage)[ev.target]) + " seconds or less.";
         }
     }
@@ -499,6 +526,8 @@ final class Game {
             case "clean": ok = g.crashes == 0 && g.cones == 0;
                 why = ok ? "A clean run!" : "You crashed " + g.crashes + " times and hit " + g.cones + " cones."; break;
             case "shoot": { int hits = g.targets + g.bombsShot; ok = hits >= ev.target; why = "You shot " + hits + " of " + ev.target + "."; break; }
+            case "speed": { int top = (int) Math.round(g.topKmh); ok = top >= ev.target;
+                why = ok ? "You reached " + ev.target + " kilometers an hour!" : "Your top speed was " + top + ". You needed " + ev.target + "."; break; }
             default: { double lim = medalTimes(ev.stage)[ev.target]; ok = g.time <= lim;
                 why = "Your time was " + String.format(java.util.Locale.US, "%.1f", g.time) + " seconds. You needed " + Math.round(lim) + "."; }
         }
@@ -506,12 +535,12 @@ final class Game {
         String key = careerKey(evC, evE);
         boolean first = ok && !career.contains(key);
         int prize = ok ? (first ? ev.cash : ev.cash / 4) : 0, bonus = 0;
-        if (first) {
+        if (first && evC < Data.CAREER.length) {
             career.add(key);
             boolean all = true;
             for (int e = 0; e < Data.CAREER[evC].length; e++) if (!career.contains(careerKey(evC, e))) all = false;
             if (all) bonus = Data.CHAPTER_BONUS[evC];
-        }
+        } else if (first) career.add(key);
         resultOk = ok;
         int coinCash = g.coins * Data.COIN_CASH, hitCash = g.targets * Data.TARGET_CASH + g.bombsShot * Data.BOMB_CASH, puppyCash = g.puppies * Data.PUPPY_CASH;
         int earned = prize + bonus + coinCash + hitCash + puppyCash;
@@ -531,7 +560,7 @@ final class Game {
         if (ok) {
             a.finish();
             resultTitle = "Event complete!";
-            msg.addAll(Arrays.asList("Event complete!", why, money, news, evE + 1 < Data.CAREER[evC].length ? "Press Next event, Play again, or Menu." : "Press Play again, or Menu."));
+            msg.addAll(Arrays.asList("Event complete!", why, money, news, evE + 1 < Data.events(evC).length ? "Press Next event, Play again, or Menu." : "Press Play again, or Menu."));
         } else {
             a.fail();
             resultTitle = "Event not passed";
@@ -547,8 +576,11 @@ final class Game {
     void replay(boolean next) {
         if (evC >= 0) {
             int c = evC, e = evE;
-            if (next && resultOk && e + 1 < Data.CAREER[c].length) e++;
-            startEvent(c, e);
+            if (next && resultOk && e + 1 < Data.events(c).length) e++;
+            if (c == Data.STRAIGHT_C) {
+                String why = startChallenge(e);
+                if (why != null) { toMenu(); say(why); }
+            } else startEvent(c, e);
             return;
         }
         setupStage(next && resultOk && !trial && stageI < Data.STAGES.length - 1 ? stageI + 1 : stageI, trial);
@@ -556,7 +588,7 @@ final class Game {
 
     void startEvent(int c, int e) {
         evC = c; evE = e;
-        setupStage(Data.CAREER[c][e].stage, false, true);
+        setupStage(Data.events(c)[e].stage, false, true);
     }
 
     static int parseInt(String s) { try { return Integer.parseInt(s.trim()); } catch (Exception e) { return 0; } }
@@ -669,7 +701,7 @@ final class Game {
         t.put("first_finish", fin);
         t.put("clean", fin && ((Double) r.get("off_time")) == 0 && ((Integer) r.get("crashes")) == 0);
         t.put("coin_sweep", fin && st.coins > 0 && ((Integer) r.get("coins")) == st.coins);
-        t.put("cone_dodger", fin && st.cones > 0 && ((Integer) r.get("cones")) == 0);
+        t.put("cone_dodger", fin && st.cones > 0 && ((Integer) r.get("cones")) == 0 && conesOpt.equals("on"));
         t.put("piggy_bank", totalCoins >= 100);
         t.put("power_up", powerupsTotal >= 1);
         t.put("power_player", powerupsTotal >= 20);
@@ -830,7 +862,8 @@ final class Game {
             where = " You are " + (isBike() ? "on" : "in") + " your " + v.name + " with the engine running. Press Start race, or tap the screen.";
         } else where = " You are standing next to your " + v.name + ". Press Get in" + (isPhone() ? ", or tap the screen." : ".");
         if (ev != null) {
-            say("Career, chapter " + (evC + 1) + ", event " + (evE + 1) + ", " + ev.name + ". " + eventGoal(ev) + nitro + where);
+            if (evC == Data.STRAIGHT_C) say("Straightaway challenge, " + ev.name + ". " + eventGoal(ev) + nitro + where);
+            else say("Career, chapter " + (evC + 1) + ", event " + (evE + 1) + ", " + ev.name + ". " + eventGoal(ev) + nitro + where);
         } else if (trial) {
             double[] mt = medalTimes(i);
             say("Time trial, stage " + (i + 1) + ", " + stage.name + ". Reach the finish as fast as you can. Gold is "
@@ -869,11 +902,11 @@ final class Game {
         objects.clear();
         List<String> types = new ArrayList<>();
         for (int i = 0; i < stage.coins; i++) types.add("coin");
-        for (int i = 0; i < stage.cones; i++) types.add("cone");
+        if (conesOpt.equals("on")) for (int i = 0; i < stage.cones; i++) types.add("cone");
         for (int i = 0; i < diff.powerups; i++) types.add("power");
         Data.Event ev = eventDef();
         boolean forced = ev != null && ev.kind.equals("shoot");
-        if (ev == null || !ev.kind.equals("race")) for (int i = 0; i < Data.PUPPIES[stageI]; i++) types.add("puppy");
+        if ((ev == null || !ev.kind.equals("race")) && puppiesOpt.equals("on")) for (int i = 0; i < Data.PUPPIES[stageI]; i++) types.add("puppy");
         if (bombsOpt.equals("on") || forced) for (int i = 0; i < stage.bombs; i++) types.add("bomb");
         if (targetsOpt.equals("on") || forced) for (int i = 0; i < stage.targets; i++) types.add("target");
         int kinds = nitrousRoad.equals("on") ? Data.POWER_IDS.length : Data.POWER_IDS.length - 1;   // nitrous is last
@@ -1116,6 +1149,8 @@ final class Game {
         a.whine.gain.target = piston && superMod ? (0.02 + 0.03 * throttle) * rfrac : 0;
         if (!rivals.isEmpty()) updateRivals(dt);
         g.topKmh = Math.max(g.topKmh, carSpeed * 3.6);
+        Data.Event sev = eventDef();
+        if (sev != null && sev.kind.equals("speed") && g.topKmh >= sev.target) { endStage(true, ""); return; }
 
         // edge of the road
         double close = off ? 1 : clamp((ax - 0.45) / 0.55, 0, 1);
@@ -1445,7 +1480,7 @@ final class Game {
         List<String> problems = new ArrayList<>();
         if (finished) {
             if (g.coins < st.need) problems.add("You needed " + st.need + " coins but got " + g.coins + ".");
-            if (g.cones > st.maxCones) problems.add("You hit " + g.cones + " cones, the limit was " + st.maxCones + ".");
+            if (g.cones > st.maxCones && conesOpt.equals("on")) problems.add("You hit " + g.cones + " cones, the limit was " + st.maxCones + ".");
             if (g.targets < needTargets()) problems.add("You needed to hit " + st.needTargets + " targets but hit " + g.targets + ".");
         }
         boolean ok = finished && problems.isEmpty();
@@ -1684,7 +1719,7 @@ final class Game {
         s.append("Speed " + Math.round(carSpeed * 3.6) + ". "
             + Math.max(0, Math.round(st.len - carZ)) + " meters to go. You are " + where() + ".");
         if (st.coins > 0) s.append(" Coins ").append(g.coins).append(st.need > 0 ? " of " + st.need + " needed." : ".");
-        if (st.cones > 0) s.append(" Cones hit ").append(g.cones).append(" of ").append(st.maxCones).append(" allowed.");
+        if (st.cones > 0 && conesOpt.equals("on")) s.append(" Cones hit ").append(g.cones).append(" of ").append(st.maxCones).append(" allowed.");
         if (g.puppies > 0) s.append(" Puppies safe ").append(g.puppies).append(".");
         if (st.targets > 0) s.append(" Targets hit ").append(g.targets).append(needTargets() > 0 ? " of " + needTargets() + " needed." : ".");
         if (st.bombs > 0) s.append(" Bombs hit ").append(g.bombs).append(".");

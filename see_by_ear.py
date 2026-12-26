@@ -23,7 +23,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 APP = "See by Ear"
-VERSION = "3.9.0"
+VERSION = "3.10.0"
 SR = 48000
 CHUNK = 2048
 TWO_PI = 2 * math.pi
@@ -65,7 +65,12 @@ STAGES = [
          need=6, max_cones=4, time=125, prize=300, theme="city", night=True,
          goal="Everything at once, at night, against the clock. Collect 6 coins, hit 3 targets, and hit no more "
               "than 4 cones before time runs out."),
+    dict(name="Straightaway", len=3000, kmh=160, curves=0, coins=16, cones=0, need=10, max_cones=99, time=0, prize=200,
+         theme="desert",
+         goal="A long, straight road with no curves, cones or bombs. Go as fast as your vehicle can, and collect at "
+              "least 10 coins."),
 ]
+STRAIGHT = 10     # the Straightaway's place in STAGES
 
 DIFFICULTY = {
     "easy": dict(speed=0.8, curve=0.7, width=0.36, crashes=5, time=1.3, powerups=4, cash=1.0),
@@ -192,6 +197,17 @@ CAREER = [
         dict(name="Demolition expert", stage=8, kind="shoot", target=10, cash=800),
         dict(name="Final showdown", stage=9, kind="race", place=1, rivals=3, skill=1.1, cash=1500)]),
 ]
+# Straightaway challenges work like career events, as a fifth group after the chapters.
+# A speed challenge ends the moment you reach the speed. "need" is a mod that must be on.
+STRAIGHT_EVENTS = [
+    dict(name="Coin run", stage=STRAIGHT, kind="coins", target=14, cash=200),
+    dict(name="Speed run", stage=STRAIGHT, kind="speed", target=150, cash=150),
+    dict(name="Fast lane", stage=STRAIGHT, kind="speed", target=200, cash=250),
+    dict(name="Boost run", stage=STRAIGHT, kind="speed", target=220, need="boost", cash=400),
+    dict(name="Big engine run", stage=STRAIGHT, kind="speed", target=240, need="big_engine", cash=450),
+    dict(name="Top speed", stage=STRAIGHT, kind="speed", target=300, cash=600),
+]
+STRAIGHT_C = 4    # the group number of the Straightaway challenges
 RIVAL_NAMES = ["Ace", "Blaze", "Viper", "Nova", "Diesel", "Ghost", "Jet", "Rocket", "Storm", "Flash", "Tank", "Comet"]
 
 # Missions: one-time goals that pay cash.
@@ -298,6 +314,8 @@ CHOICES = {
     "bombs": [("on", "On"), ("off", "Off")],
     "targets": [("on", "On"), ("off", "Off")],
     "nitrous_road": [("on", "On"), ("off", "Off")],
+    "cones": [("on", "On"), ("off", "Off, no cones, and stages do not count them")],
+    "puppies": [("on", "On"), ("off", "Off")],
     "aim_help": [("on", "On, the hum goes higher when you are lined up"), ("off", "Off")],
     "touch_steer": [("joystick", "Joystick: put a finger anywhere, slide left or right to steer, down to brake"),
                     ("sides", "Hold the left or right side of the screen")],
@@ -310,15 +328,16 @@ SETTING_NAMES = {
     "device": "Playing on", "ask_device": "Ask phone or computer at launch", "touch_steer": "Touch steering",
     "echo": "Room echo", "bombs": "Bombs on the road", "targets": "Targets on the road",
     "nitrous_road": "Nitrous bottles on the road", "aim_help": "Aim help", "quick_start": "Quick start",
+    "cones": "Cones on the road", "puppies": "Puppies crossing the street",
 }
 DEFAULTS = dict(stage=0, edge="rumble", guide="soft", speed="auto", difficulty="easy", voice="reader",
-                engine_vol=1.0, volume=0.7, rate="reader", echo="on", bombs="on", targets="on", nitrous_road="on",
+                engine_vol=1.0, volume=0.7, rate="reader", echo="on", bombs="on", targets="on", nitrous_road="on", cones="on", puppies="on",
                 aim_help="on", quick_start="off", device="computer", ask_device="on", seated="on", touch_steer="joystick")
 PROGRESS = dict(cash=0, owned=["hatch"], vehicle="hatch", upgrades={}, achievements=[], passed=[],
                 total_coins=0, powerups=0, puppies=0, targets=0, bombs_shot=0, nitros=0, top_kmh=0,
                 distance=0.0, trials={}, range_best=0, mods={}, missions=[], career={}, career_wins=0,
                 podiums=0)
-PUPPIES = [1, 2, 2, 2, 3, 2, 2, 3, 2, 3]    # puppies that run into the street on each stage
+PUPPIES = [1, 2, 2, 2, 3, 2, 2, 3, 2, 3, 0]    # puppies that run into the street on each stage
 PUPPY_CASH = 15
 PUPPY_COLOURS = [(170, 110, 60), (230, 200, 150), (60, 45, 35), (240, 240, 235)]
 
@@ -356,7 +375,8 @@ HELP_LINES = [
     "In Phone mode, buttons along the bottom of the screen get in and out, start and stop the engine, start the race, brake, shoot, fire nitrous, give the status, pause and go to the menu. Touch steering is a joystick: put a finger anywhere, slide left or right to steer and down to brake. A tap with two fingers shoots. You can switch to holding the left or right side of the screen in Settings.",
     "Phone or computer: the game asks when it starts, and you can change it in Settings under Playing on. On a phone, or a touch screen, you start in your vehicle with the engine running. Hold the left or right side of the screen to steer. Tap to start the race and to shoot. In menus, tap an item once to hear it and again to choose it. Before or after a race, hold your finger still for a second to go back to the menu. Press I to stop or start the engine; when it is off, a tap starts it again.",
     "Difficulty is on the main menu: Easy, Medium or Hard. It starts on Easy. Hard pays the most cash.",
-    "In Settings you can turn the room echo, bombs, targets, nitrous bottles on the road and aim help on or off.",
+    "In Settings you can turn the room echo, cones, bombs, targets, puppies, nitrous bottles on the road and aim help on or off.",
+    "Stage 11 is the Straightaway: a long, straight road with no curves, cones or bombs. Straightaway challenges on the main menu ask you to reach a speed, sometimes with a certain mod on, or to collect coins.",
 ]
 
 DRIVE_HELP = ("E gets in or out. I starts or stops the engine. Left and Right arrows steer. Down brakes. "
@@ -2506,6 +2526,8 @@ class Game:
                  f"{len(self.mods_on())} on.", enter=lambda: self.open(Menu("Mods", self.mod_items))),
             Item(f"Career, {self.career_done_count()} of {sum(len(c['events']) for c in CAREER)} events done.",
                  enter=lambda: self.open(Menu("Career", self.career_items))),
+            Item("Straightaway challenges: reach a speed, or collect coins, on a long straight road.",
+                 enter=lambda: self.open(Menu("Straightaway challenges", self.straight_items))),
             Item(f"Missions, {len(p['missions'])} of {len(MISSIONS)} done.",
                  enter=lambda: self.open(Menu("Missions", self.mission_items))),
             Item(f"Achievements, {n_ach} of {len(ACHIEVEMENTS)}.",
@@ -2690,7 +2712,7 @@ class Game:
         return f"{c}-{e}"
 
     def career_done_count(self):
-        return len(self.progress["career"])
+        return sum(1 for k in self.progress["career"] if int(k.split("-")[0]) < len(CAREER))
 
     def chapter_open(self, c):
         return c == 0 or all(self.career_key(c - 1, e) in self.progress["career"]
@@ -2709,8 +2731,39 @@ class Game:
             return f"Finish {st} without crashing or hitting a cone."
         if k == "shoot":
             return f"Shoot {ev['target']} targets or bombs on {st}."
+        if k == "speed":
+            need = {"boost": " with a turbocharger or supercharger on", "big_engine": " with the bigger engine on"}.get(
+                ev.get("need"), "")
+            return (f"Reach {ev['target']} kilometers an hour on the {st}{need}. Nitrous, turbo and mods help. "
+                    "It ends the moment you reach it.")
         limit = self.medal_times(ev["stage"])[ev["target"]]
         return f"Finish {st} in {limit:.0f} seconds or less."
+
+    def straight_items(self):
+        done = sum(self.career_key(STRAIGHT_C, e) in self.progress["career"] for e in range(len(STRAIGHT_EVENTS)))
+        items = [Item(f"Straightaway challenges: {done} of {len(STRAIGHT_EVENTS)} done. A long, straight road with "
+                      "no curves, cones or bombs.")]
+        for e, ev in enumerate(STRAIGHT_EVENTS):
+            got = self.career_key(STRAIGHT_C, e) in self.progress["career"]
+            pay = f"Done. Playing again pays {ev['cash'] // 4} cash." if got else f"Pays {ev['cash']} cash."
+            items.append(Item(f"{ev['name']}. {self.event_goal(ev)} {pay}", enter=lambda e=e: self.start_challenge(e)))
+        return items
+
+    def start_challenge(self, e):
+        ev = STRAIGHT_EVENTS[e]
+        need = ev.get("need")
+        on = self.mods_on()
+        if need == "boost" and not ("turbo" in on or "supercharger" in on):
+            self.audio.denied()
+            self.say(f"{ev['name']} needs a turbocharger or supercharger on your {self.vehicle()['name']}. "
+                     "Buy one in Mods on the main menu.")
+            return
+        if need == "big_engine" and "big_engine" not in on:
+            self.audio.denied()
+            self.say(f"{ev['name']} needs the bigger engine on your {self.vehicle()['name']}. "
+                     "Buy it in Mods on the main menu.")
+            return
+        self.setup_stage(STRAIGHT, event=(STRAIGHT_C, e))
 
     def career_items(self):
         items = [Item("Career. Win every event in a chapter to open the next one and win a big bonus.")]
@@ -2901,7 +2954,7 @@ class Game:
         items = []
         for key in ("device", "ask_device", "touch_steer", "voice", "rate", "edge", "guide", "speed", "engine_vol", "volume", "echo",
                     "quick_start",
-                    "bombs", "targets", "nitrous_road", "aim_help"):
+                    "cones", "bombs", "targets", "puppies", "nitrous_road", "aim_help"):
             ch = (lambda step, key=key: self.change_setting(key, step))
             items.append(Item(f"{SETTING_NAMES[key]}: {self.choice_label(key)}", enter=lambda ch=ch: ch(1), change=ch))
             if key == "edge":
@@ -3055,7 +3108,8 @@ class Game:
             "first_finish": fin,
             "clean": fin and r.get("off_time", 1) == 0 and r.get("crashes", 1) == 0,
             "coin_sweep": fin and st is not None and st["coins"] > 0 and r.get("coins") == st["coins"],
-            "cone_dodger": fin and st is not None and st["cones"] > 0 and r.get("cones") == 0,
+            "cone_dodger": fin and st is not None and st["cones"] > 0 and r.get("cones") == 0
+                           and self.settings["cones"] == "on",
             "piggy_bank": p["total_coins"] >= 100,
             "power_up": p["powerups"] >= 1,
             "power_player": p["powerups"] >= 20,
@@ -3180,8 +3234,9 @@ class Game:
 
     def build_objects(self, st):
         n_power = DIFFICULTY[self.settings["difficulty"]]["powerups"]
-        types = ["coin"] * st["coins"] + ["cone"] * st["cones"] + ["power"] * n_power + \
-            ["puppy"] * (0 if self.event and self.event_def()["kind"] == "race" else PUPPIES[STAGES.index(st)]) + ["bomb"] * self.n_bombs(st) + ["target"] * self.n_targets(st)
+        no_pups = self.settings["puppies"] == "off" or (self.event and self.event_def()["kind"] == "race")
+        types = ["coin"] * st["coins"] + ["cone"] * (st["cones"] if self.settings["cones"] == "on" else 0) + \
+            ["power"] * n_power + ["puppy"] * (0 if no_pups else PUPPIES[STAGES.index(st)]) + ["bomb"] * self.n_bombs(st) + ["target"] * self.n_targets(st)
         kinds = [k for k in POWERUPS if k != "nitrous" or self.settings["nitrous_road"] == "on"]
         random.shuffle(types)
         spacing = (st["len"] - 220) / max(1, len(types))
@@ -3201,7 +3256,11 @@ class Game:
         return st.get("targets", 0) if self.settings["targets"] == "on" or forced else 0
 
     def event_def(self):
-        return CAREER[self.event[0]]["events"][self.event[1]] if self.event else None
+        return self.events_of(self.event[0])[self.event[1]] if self.event else None
+
+    @staticmethod
+    def events_of(c):
+        return STRAIGHT_EVENTS if c == STRAIGHT_C else CAREER[c]["events"]
 
     def need_targets(self, st=None):
         st = st or self.stage
@@ -3262,8 +3321,12 @@ class Game:
                                                                        else "Press E to get in.")
         if ev:
             c, e = event
-            self.title = f"Career: {ev['name']}"
             self.state = "ready"
+            if c == STRAIGHT_C:
+                self.title = f"Straightaway: {ev['name']}"
+                self.say(f"Straightaway challenge, {ev['name']}. {self.event_goal(ev)}{nitro}{where}")
+                return
+            self.title = f"Career: {ev['name']}"
             self.say(f"Career, chapter {c + 1}, event {e + 1}, {ev['name']}. {self.event_goal(ev)}{nitro}{where}")
             return
         if trial:
@@ -3352,7 +3415,7 @@ class Game:
                 [("Status", lambda: self.range_key(pygame.K_s)), ("Menu", lambda: self.to_menu("Main menu."))]
         if s == "result":
             out = []
-            if self.event and self.result_ok and self.event[1] + 1 < len(CAREER[self.event[0]]["events"]):
+            if self.event and self.result_ok and self.event[1] + 1 < len(self.events_of(self.event[0])):
                 out.append(("Next event", lambda: self.replay(True)))
             elif not self.event and not self.trial and self.result_ok and self.stage_i < len(STAGES) - 1:
                 out.append(("Next stage", lambda: self.replay(True)))
@@ -3763,6 +3826,10 @@ class Game:
         if self.rivals:
             self.update_rivals(dt)
         g["top_kmh"] = max(g["top_kmh"], car["speed"] * 3.6)
+        ev = self.event_def()
+        if ev and ev["kind"] == "speed" and g["top_kmh"] >= ev["target"]:
+            self.end_stage(True)
+            return
 
         # edge of the road
         close = 1.0 if off else clamp((ax - 0.45) / 0.55, 0, 1)
@@ -4149,7 +4216,7 @@ class Game:
         if finished:
             if g["coins"] < st["need"]:
                 problems.append(f"You needed {st['need']} coins but got {g['coins']}.")
-            if g["cones"] > st["max_cones"]:
+            if g["cones"] > st["max_cones"] and self.settings["cones"] == "on":
                 problems.append(f"You hit {g['cones']} cones, the limit was {st['max_cones']}.")
             if g["targets"] < self.need_targets(st):
                 problems.append(f"You needed to hit {st['need_targets']} targets but hit {g['targets']}.")
@@ -4226,6 +4293,11 @@ class Game:
         elif k == "shoot":
             hits = g["targets"] + g["bombs_shot"]
             ok, why = hits >= ev["target"], f"You shot {hits} of {ev['target']}."
+        elif k == "speed":
+            top = round(g["top_kmh"])
+            ok = top >= ev["target"]
+            why = (f"You reached {ev['target']} kilometers an hour!" if ok else
+                   f"Your top speed was {top}. You needed {ev['target']}.")
         else:
             limit = self.medal_times(ev["stage"])[ev["target"]]
             ok, why = g["time"] <= limit, f"Your time was {g['time']:.1f} seconds. You needed {limit:.0f}."
@@ -4240,7 +4312,7 @@ class Game:
         bonus = 0
         if first:
             p["career"][key] = True
-            if all(self.career_key(c, x) in p["career"] for x in range(len(CAREER[c]["events"]))):
+            if c < len(CAREER) and all(self.career_key(c, x) in p["career"] for x in range(len(CAREER[c]["events"]))):
                 bonus = CAREER[c]["bonus"]
         self.result_ok = ok
         coin_cash = g["coins"] * COIN_CASH
@@ -4252,14 +4324,15 @@ class Game:
         news = self.check_achievements(dict(ok=finished, stage=st, coins=g["coins"], cones=g["cones"], crashes=g["crashes"],
                                             off_time=g["off_time"], bombs=g["bombs"], stage_i=self.stage_i))
         self.save()
-        parts = [f"{v} for {w}" for v, w in ((prize, "the event"), (bonus, f"finishing the {CAREER[c]['name']} chapter"),
+        chapter = CAREER[c]["name"] if c < len(CAREER) else ""
+        parts = [f"{v} for {w}" for v, w in ((prize, "the event"), (bonus, f"finishing the {chapter} chapter"),
                                              (coin_cash, "coins"), (hit_cash, "shooting"), (puppy_cash, "puppies")) if v]
         money = f"You earned {earned} cash" + (f": {', '.join(parts)}." if parts else ".") + f" You have {p['cash']} cash."
         if ok:
             self.audio.finish()
             self.result_title = "Event complete!"
             more = " The next chapter is open!" if bonus and c + 1 < len(CAREER) else ""
-            nxt = "Press Enter for the next event" if e + 1 < len(CAREER[c]["events"]) else "Press Enter to race it again"
+            nxt = "Press Enter for the next event" if e + 1 < len(self.events_of(c)) else "Press Enter to race it again"
             msg = ["Event complete!", why, money + more, news, f"{nxt}, R to race this one again, or Escape for the menu."]
         else:
             self.audio.fail()
@@ -4271,9 +4344,14 @@ class Game:
         """After a race: go on to the next stage or event, or race this one again."""
         if self.event:
             c, e = self.event
-            if next_one and self.result_ok and e + 1 < len(CAREER[c]["events"]):
+            if next_one and self.result_ok and e + 1 < len(self.events_of(c)):
                 e += 1
-            self.setup_stage(CAREER[c]["events"][e]["stage"], event=(c, e))
+            if c == STRAIGHT_C:
+                self.start_challenge(e)
+                if self.state == "result":     # the mod it needs is not on
+                    self.to_menu(self.speech.last)
+            else:
+                self.setup_stage(CAREER[c]["events"][e]["stage"], event=(c, e))
             return
         nxt = self.stage_i + 1 if (next_one and self.result_ok and not self.trial and self.stage_i < len(STAGES) - 1) \
             else self.stage_i
@@ -4476,7 +4554,7 @@ class Game:
              f"You are {self.where()}.")
         if st["coins"]:
             s += f" Coins {g['coins']}" + (f" of {st['need']} needed." if st["need"] else ".")
-        if st["cones"]:
+        if st["cones"] and self.settings["cones"] == "on":
             s += f" Cones hit {g['cones']} of {st['max_cones']} allowed."
         if g["puppies"]:
             s += f" Puppies safe {g['puppies']}."

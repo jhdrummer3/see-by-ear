@@ -496,6 +496,26 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
                 menuBox.addView(button("Back", x -> back()));
                 break;
             }
+            case "straight": {
+                title = heading("Straightaway challenges");
+                menuBox.addView(title);
+                int done = 0;
+                for (int e = 0; e < Data.STRAIGHT_EVENTS.length; e++) if (g.career.contains(Game.careerKey(Data.STRAIGHT_C, e))) done++;
+                menuBox.addView(line(done + " of " + Data.STRAIGHT_EVENTS.length + " done. A long, straight road with no curves, cones or bombs."));
+                for (int e = 0; e < Data.STRAIGHT_EVENTS.length; e++) {
+                    final int ee = e;
+                    Data.Event ev = Data.STRAIGHT_EVENTS[e];
+                    boolean got = g.career.contains(Game.careerKey(Data.STRAIGHT_C, e));
+                    menuBox.addView(button(ev.name + ". " + g.eventGoal(ev) + " " + (got ? "Done. Playing again pays " + ev.cash / 4 + " cash." : "Pays " + ev.cash + " cash."), x -> {
+                        menuScroll.setVisibility(View.GONE);
+                        view.shownVehicle = null;
+                        String why = g.startChallenge(ee);
+                        if (why != null) { menuScroll.setVisibility(View.VISIBLE); say(why); }
+                    }));
+                }
+                menuBox.addView(button("Back", x -> back()));
+                break;
+            }
             case "missions":
                 title = heading("Missions");
                 menuBox.addView(title);
@@ -590,7 +610,9 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
                 settingButton("Steering on the phone", Data.STEER, () -> g.steer, v -> g.steer = v);
                 settingButton("Quick start on the computer", Data.QUICK, () -> g.quickStart, v -> g.quickStart = v);
                 settingButton("Room echo", Data.ECHO, () -> g.echo, v -> { g.echo = v; synth.echo = v.equals("on"); synth.doorClose(0); });
+                settingButton("Cones on the road", Data.ONOFF, () -> g.conesOpt, v -> g.conesOpt = v);
                 settingButton("Bombs on the road", Data.ONOFF, () -> g.bombsOpt, v -> g.bombsOpt = v);
+                settingButton("Puppies crossing the street", Data.ONOFF, () -> g.puppiesOpt, v -> g.puppiesOpt = v);
                 settingButton("Targets on the road", Data.ONOFF, () -> g.targetsOpt, v -> g.targetsOpt = v);
                 settingButton("Nitrous bottles on the road", Data.ONOFF, () -> g.nitrousRoad, v -> g.nitrousRoad = v);
                 settingButton("Aim help", Data.AIM_HELP, () -> g.aimHelp, v -> g.aimHelp = v);
@@ -640,7 +662,8 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
                     + g.modsOn(g.vehicleId).size() + " on.", x -> openMenu("mods")));
                 int total = 0;
                 for (Data.Event[] ch : Data.CAREER) total += ch.length;
-                menuBox.addView(button("Career, " + g.career.size() + " of " + total + " events done.", x -> openMenu("career")));
+                menuBox.addView(button("Career, " + g.careerCount() + " of " + total + " events done.", x -> openMenu("career")));
+                menuBox.addView(button("Straightaway challenges: reach a speed, or collect coins, on a long straight road.", x -> openMenu("straight")));
                 menuBox.addView(button("Missions, " + g.missions.size() + " of " + Data.MISSIONS.length + " done.", x -> openMenu("missions")));
                 menuBox.addView(button("Achievements, " + g.achievements.size() + " of " + Data.ACHIEVEMENTS.length, x -> openMenu("achievements")));
                 menuBox.addView(button("Profiles. You are playing as " + g.profileName() + ".", x -> openMenu("profiles")));
@@ -715,6 +738,7 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
         menuScroll.setVisibility(View.GONE);
         view.booms.clear();
         game.replay(next);
+        if (game.state.equals("menu")) { String why = game.lastSaid; menuStack.clear(); showMenu("main"); say(why); }
     }
 
     /** Type a name for a profile, with the phone's keyboard. */
@@ -776,7 +800,7 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
             return;
         }
         if (st.equals("result")) {
-            if (g.evC >= 0 && g.resultOk && g.evE + 1 < Data.CAREER[g.evC].length) controls.addView(control("Next event", x -> replay(true)));
+            if (g.evC >= 0 && g.resultOk && g.evE + 1 < Data.events(g.evC).length) controls.addView(control("Next event", x -> replay(true)));
             else if (g.evC < 0 && !g.trial && g.resultOk && g.stageI < Data.STAGES.length - 1) controls.addView(control("Next stage", x -> replay(true)));
             controls.addView(control("Play again", x -> replay(false)));
             controls.addView(control("Menu", x -> toMenu()));
