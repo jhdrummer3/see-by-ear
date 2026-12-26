@@ -118,7 +118,7 @@ final class Game {
         speed = p.getString("speed", "auto");
         speech = p.getString("speech", "auto");
         tilt = p.getString("tilt", "normal");
-        steer = p.getString("steer", "tilt_touch");
+        steer = p.getString("steer2", "joystick");
         echo = p.getString("echo", "on");
         bombsOpt = p.getString("bombs", "on");
         targetsOpt = p.getString("targets", "on");
@@ -183,7 +183,7 @@ final class Game {
         prefs.edit()
             .putInt("stage", stageSetting).putString("difficulty", difficulty).putString("edge", edge)
             .putString("guide", guide).putString("speed", speed).putString("speech", speech).putString("tilt", tilt).putString("orientation", orientation)
-            .putString("steer", steer).putString("echo", echo).putString("bombs", bombsOpt).putString("targets", targetsOpt)
+            .putString("steer2", steer).putString("echo", echo).putString("bombs", bombsOpt).putString("targets", targetsOpt)
             .putString("nitrous_road", nitrousRoad).putString("aim_help", aimHelp).putString("quick_start", quickStart)
             .putString("engine_vol", Double.toString(engineVol)).putString("volume", Double.toString(volume))
             .putString("rate", Double.toString(rate))
@@ -392,7 +392,7 @@ final class Game {
         String where;
         if (quickStart.equals("on")) {
             g.inCar = true; g.engineOn = true; g.engLevel = 1;
-            where = " You are " + (isBike() ? "on" : "in") + " your " + v.name + " with the engine running. Press Start race.";
+            where = " You are " + (isBike() ? "on" : "in") + " your " + v.name + " with the engine running. Press Start race, or tap the screen.";
         } else where = " You are standing next to your " + v.name + ". Press Get in.";
         if (trial) {
             double[] mt = medalTimes(i);

@@ -175,6 +175,7 @@ final class Data {
         {"portrait", "Portrait, held upright"}, {"auto", "Turns with the phone"}};
     static final String[][] TILT = {{"normal", "Normal"}, {"reversed", "Reversed"}};
     static final String[][] STEER = {
+        {"joystick", "Joystick: put a finger anywhere, slide left or right to steer, down to brake, tap to shoot"},
         {"tilt_touch", "Tilt the phone, or hold the left or right side of the screen when TalkBack is off"},
         {"touch", "Touch screen: the left half of the screen steers left, the right half steers right"},
         {"tilt", "Tilt the phone only"}};
@@ -188,7 +189,9 @@ final class Data {
     static final String[] HELP = {
         "See by Ear is a driving game you play with your ears. Headphones work best, because sounds come from the left or the right.",
         "Tilt the phone left or right to steer, like a steering wheel. You can hold it sideways or upright: change Screen direction in Settings.",
-        "Each stage starts with you standing next to your vehicle. Press Get in, then Engine, then Start race. Turn on Quick start in Settings to start in your vehicle with the engine running, so you only press Start race.",
+        "Each stage starts with you in your vehicle with the engine running. Press Start race, or tap the screen.",
+        "Joystick steering is the default. Put a finger down anywhere on the road picture: that spot becomes the middle of the stick. Slide left or right to steer, further for sharper. Slide down to brake. A quick tap starts the race, and while racing a tap shoots. A tap with two fingers shoots too. With TalkBack, double tap and hold, then slide. You can change steering in Settings.",
+        "Game controllers work too. The left stick or the D-pad steers. The right trigger speeds up and the left trigger brakes. A starts the race and shoots, B fires nitrous, X tells your status, Y repeats the last thing said, and Start pauses. In menus, the D-pad moves and A chooses.",
         "Touch screen steering: choose it in Settings, under Steering. Two big buttons cover the screen: the left half steers left and the right half steers right. Hold one down to steer. With TalkBack, touch the side you want and double tap, or keep your finger on it and tap with a second finger. Each tap steers a little.",
         "Touch gestures when TalkBack is off: swipe up does the next step, like get in, start the engine, start the race, then fire nitrous. Tap with two fingers to shoot.",
         "In Settings you can turn the room echo, bombs, targets, nitrous bottles on the road and aim help on or off.",

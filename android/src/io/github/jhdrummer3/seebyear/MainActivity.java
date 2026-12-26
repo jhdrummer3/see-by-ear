@@ -47,6 +47,9 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
     SensorManager sensors;
     double tiltSteer, keySteer, touchSteer;
     LinearLayout pad;
+    Joystick joystick;
+    double padSteer;
+    boolean padGas, padBrake;
     float downX, downY;
     long downAt;
     boolean multi;
@@ -86,6 +89,19 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
         plp.bottomMargin = dp(72);
         root.addView(pad, plp);
         pad.setVisibility(View.GONE);
+        joystick = new Joystick(this, new Joystick.Listener() {
+            @Override public void stick(double x, double y, boolean held) {
+                touchSteer = x;
+                game.brakeHeld = held && y > 0.5;
+                if (game.speed.equals("manual")) game.goHeld = held && y < -0.5;
+                updateSteer();
+            }
+            @Override public void tap() { action(); }
+        });
+        root.addView(joystick, new FrameLayout.LayoutParams(plp));
+        joystick.setVisibility(View.GONE);
+        // On the phone you always start in your vehicle with the engine running.
+        game.quickStart = "on";
 
         menuScroll = new ScrollView(this);
         menuBox = new LinearLayout(this);
@@ -231,8 +247,8 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
     @Override public void onAccuracyChanged(Sensor s, int a) { }
 
     void updateSteer() {
-        double tilt = game.steer.equals("touch") ? 0 : tiltSteer;
-        double s = keySteer != 0 ? keySteer : (touchSteer != 0 ? touchSteer : tilt);
+        double tilt = game.steer.startsWith("tilt") ? tiltSteer : 0;
+        double s = keySteer != 0 ? keySteer : (padSteer != 0 ? padSteer : (touchSteer != 0 ? touchSteer : tilt));
         game.steerIn = s;
     }
 
@@ -260,6 +276,19 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
             default: break;
         }
         updateSteer();
+    }
+
+    /** The one action button: start the race, shoot, fire in the range, or go on after a result. */
+    void action() {
+        Game g = game;
+        switch (g.state) {
+            case "ready": g.startRace(); break;
+            case "driving": g.fire(); break;
+            case "range": g.rangeFire(); break;
+            case "result": startStage(!g.trial && g.resultOk && g.stageI < Data.STAGES.length - 1 ? g.stageI + 1 : g.stageI, g.trial); return;
+            default: return;
+        }
+        refreshControls();
     }
 
     void shoot() {
@@ -445,7 +474,6 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
                 settingButton("Phone voice speed", Data.RATE, () -> num(g.rate), v -> g.rate = Double.parseDouble(v));
                 settingButton("Screen direction", Data.ORIENTATION, () -> g.orientation, v -> { g.orientation = v; applyOrientation(); });
                 settingButton("Steering", Data.STEER, () -> g.steer, v -> g.steer = v);
-                settingButton("Quick start", Data.QUICK, () -> g.quickStart, v -> g.quickStart = v);
                 settingButton("Room echo", Data.ECHO, () -> g.echo, v -> { g.echo = v; synth.echo = v.equals("on"); synth.doorClose(0); });
                 settingButton("Bombs on the road", Data.ONOFF, () -> g.bombsOpt, v -> g.bombsOpt = v);
                 settingButton("Targets on the road", Data.ONOFF, () -> g.targetsOpt, v -> g.targetsOpt = v);
@@ -555,8 +583,10 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
         Game g = game;
         String st = g.state;
         boolean padOn = g.steer.equals("touch") && !st.equals("menu") && !st.equals("result") && !(st.equals("range") && g.rng.done);
+        boolean joyOn = g.steer.equals("joystick") && !st.equals("menu") && !st.equals("result") && !(st.equals("range") && g.rng.done);
         pad.setVisibility(padOn ? View.VISIBLE : View.GONE);
-        if (!padOn) { touchSteer = 0; updateSteer(); }
+        joystick.setVisibility(joyOn ? View.VISIBLE : View.GONE);
+        if (!padOn && !joyOn) { touchSteer = 0; updateSteer(); }
         if (st.equals("menu")) { controls.setVisibility(View.GONE); return; }
         controls.setVisibility(View.VISIBLE);
         if (st.equals("range")) {
@@ -572,9 +602,6 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
             controls.addView(control("Menu", x -> toMenu()));
             return;
         }
-        boolean bike = g.isBike();
-        controls.addView(control(g.g.inCar ? (bike ? "Get off" : "Get out") : (bike ? "Get on" : "Get in"), x -> g.toggleInOut()));
-        controls.addView(control(g.g.engineOn ? "Engine off" : "Engine on", x -> g.toggleEngine()));
         if (st.equals("ready")) controls.addView(control("Start race", x -> g.startRace()));
         if (st.equals("driving") || st.equals("countdown")) {
             if (g.speed.equals("manual")) controls.addView(holdControl("Go", true));
@@ -622,6 +649,7 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
         if (k == KeyEvent.KEYCODE_CTRL_LEFT || k == KeyEvent.KEYCODE_CTRL_RIGHT) { if (down) stopSpeech(); return true; }
         if (k == KeyEvent.KEYCODE_TAB && down && e.getRepeatCount() == 0) { say(game.lastSaid); return true; }
         String st = game.state;
+        if (gamepadKey(e)) return true;
         if (st.equals("range") && down && e.getRepeatCount() == 0) {
             switch (k) {
                 case KeyEvent.KEYCODE_F: case KeyEvent.KEYCODE_SPACE: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER:
@@ -643,13 +671,11 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
             }
             if (!down || e.getRepeatCount() > 0) return super.dispatchKeyEvent(e);
             switch (k) {
-                case KeyEvent.KEYCODE_E: game.toggleInOut(); return true;
                 case KeyEvent.KEYCODE_F: game.fire(); return true;
                 case KeyEvent.KEYCODE_N: game.fireNitrous(); return true;
-                case KeyEvent.KEYCODE_I: game.toggleEngine(); return true;
                 case KeyEvent.KEYCODE_S: say(st.equals("ready") ? game.stage.goal : game.status()); return true;
                 case KeyEvent.KEYCODE_O: say(game.stage.goal); return true;
-                case KeyEvent.KEYCODE_H: say("E gets in or out. I starts or stops the engine. Arrows steer. Down brakes. F shoots. N fires nitrous. S status. P pauses. Control stops speech. Tab repeats. Escape goes back to the menu."); return true;
+                case KeyEvent.KEYCODE_H: say("Arrows steer. Down brakes. F shoots. N fires nitrous. S status. P pauses. Control stops speech. Tab repeats. Escape goes back to the menu."); return true;
                 case KeyEvent.KEYCODE_P: case KeyEvent.KEYCODE_SPACE: game.pause(st.equals("driving")); return true;
                 case KeyEvent.KEYCODE_R: if (st.equals("result")) startStage(game.stageI, game.trial); return true;
                 case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER:
@@ -664,6 +690,56 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
             return true;
         }
         return super.dispatchKeyEvent(e);
+    }
+
+    // ------------------------------------------------------------ game controllers
+    static boolean fromPad(int source) {
+        return (source & android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD
+            || (source & android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK;
+    }
+
+    /** Controller buttons. Returns true when the button was used. */
+    boolean gamepadKey(KeyEvent e) {
+        int k = e.getKeyCode();
+        if (!KeyEvent.isGamepadButton(k)) return false;
+        if (e.getAction() != KeyEvent.ACTION_DOWN || e.getRepeatCount() > 0) return true;
+        String st = game.state;
+        switch (k) {
+            case KeyEvent.KEYCODE_BUTTON_A:
+                if (st.equals("menu")) { View f = getCurrentFocus(); if (f != null) f.performClick(); }
+                else action();
+                return true;
+            case KeyEvent.KEYCODE_BUTTON_B:
+                if (st.equals("menu")) onBackPressed();
+                else if (st.equals("driving")) game.fireNitrous();
+                else if (!st.equals("paused")) toMenu();
+                return true;
+            case KeyEvent.KEYCODE_BUTTON_R1: if (st.equals("driving")) game.fire(); else if (st.equals("range")) action(); return true;
+            case KeyEvent.KEYCODE_BUTTON_L1: if (st.equals("driving")) game.fireNitrous(); return true;
+            case KeyEvent.KEYCODE_BUTTON_X:
+                if (st.equals("range")) say(game.rangeStatus());
+                else if (!st.equals("menu")) say(st.equals("ready") ? game.stage.goal : game.status());
+                return true;
+            case KeyEvent.KEYCODE_BUTTON_Y: say(game.lastSaid); return true;
+            case KeyEvent.KEYCODE_BUTTON_START: if (st.equals("driving") || st.equals("paused")) game.pause(st.equals("driving")); return true;
+            case KeyEvent.KEYCODE_BUTTON_SELECT: if (!st.equals("menu")) toMenu(); return true;
+            default: return false;
+        }
+    }
+
+    /** Controller sticks and triggers: steer, speed up and brake. */
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if (!fromPad(e.getSource()) || e.getActionMasked() != MotionEvent.ACTION_MOVE || game.state.equals("menu"))
+            return super.dispatchGenericMotionEvent(e);
+        float x = e.getAxisValue(MotionEvent.AXIS_X), hat = e.getAxisValue(MotionEvent.AXIS_HAT_X);
+        padSteer = Math.abs(hat) > 0.5 ? Math.signum(hat) : Joystick.dead(x);
+        float gas = Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS));
+        float brake = Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE));
+        boolean g2 = gas > 0.3, b2 = brake > 0.3 || e.getAxisValue(MotionEvent.AXIS_HAT_Y) > 0.5;
+        if (g2 != padGas) { padGas = g2; game.goHeld = g2; }
+        if (b2 != padBrake) { padBrake = b2; game.brakeHeld = b2; }
+        updateSteer();
+        return true;
     }
 
     @SuppressWarnings("deprecation")
