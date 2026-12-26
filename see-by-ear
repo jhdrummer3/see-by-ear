@@ -45,7 +45,8 @@ fi
 # own Speech Dispatcher library (python3-speechd), so it is set up with them.
 command -v python3 >/dev/null 2>&1 || { tell "See by Ear needs Python 3. Please install python3, then start it again."; exit 1; }
 py=$STATE/python
-want="pygame-ce numpy onnxruntime piper-tts"
+want="pygame-ce numpy"                 # the game itself
+voice="onnxruntime piper-tts"          # the natural voice; without it the game uses the system voice
 if [ ! -x "$py/bin/python" ] || [ "$(cat "$py/ready" 2>/dev/null)" != "$want" ]; then
   tell "See by Ear is getting ready. The first time takes a few minutes."
   rm -rf "$py"
@@ -54,6 +55,11 @@ if [ ! -x "$py/bin/python" ] || [ "$(cat "$py/ready" 2>/dev/null)" != "$want" ];
   # shellcheck disable=SC2086
   "$py/bin/python" -m pip install --quiet $want || { tell "See by Ear could not download what it needs. Please try again later."; exit 1; }
   echo "$want" > "$py/ready"
+fi
+if ! "$py/bin/python" -c "import piper, onnxruntime" >/dev/null 2>&1; then
+  # shellcheck disable=SC2086
+  "$py/bin/python" -m pip install --quiet $voice >/dev/null 2>&1 \
+    || echo "The natural voice is not available for this Python yet, so See by Ear uses the system voice. It tries again after the next update."
 fi
 voices=$STATE/voices
 mkdir -p "$voices"

@@ -137,8 +137,12 @@ next race starts with you standing next to your vehicle.
   SeeByEar-Linux.tar.gz from the latest release, unpack it, and run
   `bash scripts/build-linux.sh`, then open See by Ear from the applications
   menu, under Games. Or just run the `see-by-ear` file in that folder. With
-  Nix (Sona, NixOS) it builds the game with Nix; on other Linux it sets up
-  Python and the voices in ~/.local/share/see-by-ear. The first start takes
+  Nix (Sona, NixOS) it builds the game with Nix. On Arch, Debian, Ubuntu
+  and Fedora it installs the system packages it needs with pacman, apt or
+  dnf (asking for your password only if something is missing), then sets
+  up Python and the voices in ~/.local/share/see-by-ear. Where the natural
+  voice's engine does not support the system's Python yet (Fedora with
+  Python 3.14, for now), the game uses the system voice. The first start takes
   a few minutes, and says so out loud. With Nix you can also run
   `./install.sh`; to remove that: `./uninstall.sh`
 - Windows: download SeeByEar-Setup.exe from the latest release and run it.

@@ -25,7 +25,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 APP = "See by Ear"
-VERSION = "3.17.0"
+VERSION = "3.18.0"
 SR = 48000
 CHUNK = 2048
 TWO_PI = 2 * math.pi
@@ -5311,6 +5311,11 @@ def main():
         print(APP, VERSION)
         return
     Game().run()
+    # Leave at once: everything is saved, and waiting for the natural voice's
+    # background thread to wind down can make some systems report a crash.
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(0)
 
 
 if __name__ == "__main__":
