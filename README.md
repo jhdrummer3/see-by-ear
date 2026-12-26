@@ -106,6 +106,9 @@ next race starts with you standing next to your vehicle.
   explodes, which counts as a crash. Shoot them back: three hits and their
   vehicle explodes and they are out of the race, for 50 cash. Settings can
   make it race only, or turn rivals off outside the career.
+- Rival taunts: rivals mock you with friendly trash talk when they pass you,
+  hit you, blow you up or beat you to the finish, and complain when you hit
+  them. Turn them off in Settings.
 - Change vehicle on the start line of any race: press V, or Vehicle on the
   phone, to switch to another vehicle you own.
 - Career: four chapters (Rookie, Street, Pro and Legend) of four events each:
@@ -149,6 +152,14 @@ speed lines. A dashboard shows speed,
 gear, a progress bar, cash, coins and power ups. Menus show the full list
 with the chosen item highlighted, and the bottom of the screen always shows
 what the game just said. The window can be made any size.
+
+## Self voicing
+
+The game speaks for itself, so no screen reader is needed: Speech
+Dispatcher on Linux, NVDA or the Windows voice on Windows, and the phone's
+own voice on Android. On the phone with TalkBack off, tap a menu item once
+to hear it and again to choose it, and tap a line of text to hear it; with
+TalkBack on, TalkBack reads the menus as usual.
 
 ## Screen readers
 

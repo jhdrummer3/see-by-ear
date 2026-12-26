@@ -35,7 +35,8 @@ final class Game {
     // settings
     int stageSetting;
     String device, askDevice, seated;
-    String difficulty, edge, guide, speed, speech, tilt, orientation, steer, echo, bombsOpt, targetsOpt, nitrousRoad, aimHelp, quickStart, conesOpt, puppiesOpt, rivalsOpt;
+    String difficulty, edge, guide, speed, speech, tilt, orientation, steer, echo, bombsOpt, targetsOpt, nitrousRoad, aimHelp, quickStart, conesOpt, puppiesOpt, rivalsOpt, tauntsOpt;
+    double nextTaunt;
     boolean fight;   // rivals shoot in this race
     double engineVol, volume, rate;
 
@@ -163,6 +164,7 @@ final class Game {
         conesOpt = gs(p, "cones_on", "on");
         puppiesOpt = gs(p, "puppies_on", "on");
         rivalsOpt = gs(p, "rivals_mode", "fight");
+        tauntsOpt = gs(p, "taunts", "on");
         aimHelp = gs(p, "aim_help", "on");
         quickStart = gs(p, "quick_start", "off");
         levelPick = clampI(gi(p, "level_pick", 1), 1, Data.LEVELS);
@@ -252,7 +254,7 @@ final class Game {
             .putInt("stage", stageSetting).putString("difficulty", difficulty).putString("edge", edge)
             .putString("guide", guide).putString("speed", speed).putString("speech", speech).putString("tilt", tilt).putString("orientation", orientation)
             .putString("steer2", steer).putString("echo", echo).putString("bombs", bombsOpt).putString("targets_on", targetsOpt)
-            .putString("nitrous_road", nitrousRoad).putString("cones_on", conesOpt).putString("puppies_on", puppiesOpt).putString("rivals_mode", rivalsOpt).putString("aim_help", aimHelp).putString("quick_start", quickStart).putInt("level_pick", levelPick)
+            .putString("nitrous_road", nitrousRoad).putString("cones_on", conesOpt).putString("puppies_on", puppiesOpt).putString("rivals_mode", rivalsOpt).putString("taunts", tauntsOpt).putString("aim_help", aimHelp).putString("quick_start", quickStart).putInt("level_pick", levelPick)
             .putString("device", device).putString("ask_device", askDevice).putString("seated", seated)
             .putString("engine_vol", Double.toString(engineVol)).putString("volume", Double.toString(volume))
             .putString("rate", Double.toString(rate))
@@ -487,7 +489,12 @@ final class Game {
                 r.z += r.speed * dt;
                 double lane = (k % 3 == 0 ? -0.45 : k % 3 == 1 ? 0.45 : 0) + 0.15 * Math.sin(now * 0.4 + r.wob);
                 r.x += clamp(lane - r.x, -0.4 * dt, 0.4 * dt);
-                if (r.z >= stage.len) { r.done = true; r.finish = g.time; }
+                if (r.z >= stage.len) {
+                    r.done = true;
+                    r.finish = g.time;
+                    String words = taunt(r, "win", 0.8);
+                    if (!words.isEmpty()) say(r.name + " finished." + words);
+                }
                 if (fight) rivalWeapon(r);
                 if (Math.abs(r.z - carZ) < 3.5 && Math.abs(r.x - carX) < 0.3 && now > g.bumpT) {
                     g.bumpT = now + 1.5;
@@ -502,7 +509,8 @@ final class Game {
             if (ahead != r.ahead && !r.done) {
                 r.ahead = ahead;
                 int pos = position();
-                say(ahead ? r.name + " passed you. " + ordinal(pos) + "." : "Passed " + r.name + "! " + ordinal(pos) + ".");
+                say(ahead ? r.name + " passed you. " + ordinal(pos) + "." + taunt(r, "pass", 0.6)
+                    : "Passed " + r.name + "! " + ordinal(pos) + "." + taunt(r, "passed", 0.6));
             }
             if (voice != null) {
                 double dz = r.z - carZ;
@@ -515,6 +523,14 @@ final class Game {
         g.pos = position();
     }
 
+    /** Sometimes a rival mocks you. Returns words to add after the game's own message. */
+    String taunt(Rival r, String kind, double chance) {
+        if (!tauntsOpt.equals("on") || r == null || now < nextTaunt || rnd.nextDouble() > chance) return "";
+        nextTaunt = now + 6;
+        String[] lines = Data.TAUNTS[Arrays.asList(Data.TAUNT_KINDS).indexOf(kind)];
+        return " " + r.name + " says: " + lines[rnd.nextInt(lines.length)];
+    }
+
     boolean rivalAhead(Rival r) { return !r.wrecked && (r.done || r.z > carZ); }
 
     /** A rival charges up, then fires. If you are still lined up with them, you are hit. */
@@ -525,7 +541,10 @@ final class Game {
                 r.chargeAt = 0;
                 a.enemyShot(pan);
                 if (Math.abs(r.x - carX) < 0.3 && Math.abs(dz) < 70) playerHit(r);
-                else a.miss(pan != 0 ? -pan : 0.5);
+                else {
+                    a.miss(pan != 0 ? -pan : 0.5);
+                    if (Math.abs(dz) < 70) say("Dodged " + r.name + "'s shot!" + taunt(r, "miss", 0.5));
+                }
             }
             return;
         }
@@ -552,11 +571,11 @@ final class Game {
             g.hp = Data.RIVAL_HP;
             a.explosion(0.8, 0, 0);
             host.boom(carZ + 2, carX);
-            crash(true, r.name);
+            crash(true, r.name, taunt(r, "destroy", 0.9));
             return;
         }
         carSpeed *= 0.6;
-        say("Hit by " + r.name + "! Health " + g.hp + " of " + Data.RIVAL_HP + ".");
+        say("Hit by " + r.name + "! Health " + g.hp + " of " + Data.RIVAL_HP + "." + taunt(r, "hit", 0.6));
     }
 
     /** Cash for where you finished among the rivals, in stages and levels, and the words for it. */
@@ -1172,7 +1191,16 @@ final class Game {
                 engineSound(dt, 0, 0.1);
                 cdT += dt;
                 if (cdBeeps < 3 && cdT > 0.6 + cdBeeps * 0.8) { a.count(false); cdBeeps++; }
-                if (cdT > 3.0) { a.count(true); state = "driving"; host.stateChanged(); }
+                if (cdT > 3.0) {
+                    a.count(true);
+                    state = "driving";
+                    nextTaunt = 0;
+                    if (!rivals.isEmpty()) {
+                        String words = taunt(rivals.get(rnd.nextInt(rivals.size())), "start", 0.9);
+                        if (!words.isEmpty()) say(words.trim());
+                    }
+                    host.stateChanged();
+                }
                 break;
             case "driving": update(dt); break;
             case "range": updateRange(dt); break;
@@ -1528,13 +1556,13 @@ final class Game {
                     a.explosion(0.75, hp, 0);
                     host.boom(hit.z, hit.x);
                     host.pop("+" + Data.WRECK_CASH, ORANGE);
-                    say(hit.name + "'s vehicle explodes! They are out of the race. Plus " + Data.WRECK_CASH + " cash.");
+                    say(hit.name + "'s vehicle explodes! They are out of the race. Plus " + Data.WRECK_CASH + " cash." + taunt(hit, "wreck", 0.8));
                     return;
                 }
                 hit.stun = 2.0;
                 a.rivalHit(hp);
                 host.pop("Hit!", YELLOW);
-                say("Hit " + hit.name + "! They slow down. " + hit.hp + (hit.hp == 1 ? " more hit" : " more hits") + " to blow them up.");
+                say("Hit " + hit.name + "! They slow down. " + hit.hp + (hit.hp == 1 ? " more hit" : " more hits") + " to blow them up." + taunt(hit, "hurt", 0.5));
                 return;
             }
             a.miss(rnd.nextBoolean() ? 0.6 : -0.6);
@@ -1598,7 +1626,9 @@ final class Game {
 
     void crash(boolean bomb) { crash(bomb, null); }
 
-    void crash(boolean bomb, String by) {
+    void crash(boolean bomb, String by) { crash(bomb, by, ""); }
+
+    void crash(boolean bomb, String by, String words) {
         if (g.shield && !bomb) {
             g.shield = false;
             a.shieldUsed(0);
@@ -1618,7 +1648,7 @@ final class Game {
         int limit = diff.crashes;
         if (g.crashes >= limit) { endStage(false, "You crashed " + limit + " times."); return; }
         int left = limit - g.crashes;
-        say((by != null ? "Boom! " + by + " destroyed your vehicle." : bomb ? "Boom! You hit a bomb." : "Crash! You went into the ditch.") + " Back in the middle of the road. " + left + (left == 1 ? " crash" : " crashes") + " left.");
+        say((by != null ? "Boom! " + by + " destroyed your vehicle." : bomb ? "Boom! You hit a bomb." : "Crash! You went into the ditch.") + " Back in the middle of the road. " + left + (left == 1 ? " crash" : " crashes") + " left." + words);
     }
 
     /** Add this run's coins, hits and distance to the totals. */

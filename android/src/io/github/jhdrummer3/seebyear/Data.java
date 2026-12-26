@@ -346,8 +346,21 @@ final class Data {
     static final String[][] SPEED = {{"auto", "Automatic, you only steer"}, {"manual", "Buttons, Go and Brake"}};
     static final String[][] ENGINE_VOL = {{"1.0", "Full"}, {"0.5", "Quiet"}, {"0.0", "Off"}};
     static final String[][] VOLUME = {{"0.45", "Low"}, {"0.7", "Medium"}, {"1.0", "High"}};
-    static final String[][] SPEECH = {{"auto", "TalkBack when it is on, otherwise the phone voice"},
-        {"voice", "Always the phone voice"}, {"talkback", "Always TalkBack"}};
+    static final String[][] SPEECH = {{"auto", "TalkBack when it is on, otherwise the game speaks for itself"},
+        {"voice", "The game always speaks for itself, with the phone voice"}, {"talkback", "Always TalkBack"}};
+    // What rivals say to mock you. Friendly trash talk, fit for every age.
+    static final String[] TAUNT_KINDS = {"start", "pass", "passed", "hit", "destroy", "hurt", "wreck", "miss", "win"};
+    static final String[][] TAUNTS = {
+        {"Ready to lose?", "Try to keep up!", "This will be easy!", "Hope you brought a map, you will be behind me!", "I have seen faster turtles!"},
+        {"Eat my dust!", "Too slow!", "See you at the finish!", "Later, slowpoke!", "Is that all you have got?", "Bye bye!", "Beep beep, coming through!"},
+        {"No fair!", "I will catch you!", "Do not get comfy up there!", "Lucky break!", "Enjoy it while it lasts!"},
+        {"Got you!", "Bullseye!", "Did not see that coming, did you?", "Right on target!", "Ha! Felt that one?"},
+        {"Boom! Better luck next time!", "Ooh, that has got to hurt!", "Call a tow truck!", "Too easy!", "Hope you have insurance!"},
+        {"Hey, watch it!", "That was a cheap shot!", "Lucky hit!", "You will pay for that!", "My paint job!"},
+        {"Nooo, my car!", "I will be back!", "Not fair! I just washed it!", "Somebody call my mechanic!"},
+        {"Hold still!", "Missed? Impossible!", "The next one will not miss!", "Stop wiggling!"},
+        {"Winner, winner!", "Too easy!", "Did you even try?", "First place, as always!"},
+    };
     static final String[][] ORIENTATION = {{"landscape", "Landscape, held sideways"},
         {"portrait", "Portrait, held upright"}, {"auto", "Turns with the phone"}};
     static final String[][] TILT = {{"normal", "Normal"}, {"reversed", "Reversed"}};
@@ -383,6 +396,8 @@ final class Data {
         "Career: four chapters, Rookie, Street, Pro and Legend, with four events each. Some are races against rivals. You hear each rival's engine from where they are: ahead of you it is clear, behind you it is muffled, and it pans to their side. The game tells you when you pass someone or they pass you, and Status tells your place. Press Fire to shoot a rival ahead of you and slow them down. Other events ask you to collect coins, shoot, drive a clean run or beat a time. Finishing a chapter pays a big bonus and opens the next one.",
         "Rival racers: 3 rivals race you in every stage and level. You hear each one's engine from where they are, and finishing 1st, 2nd or 3rd pays extra cash. In Race and fight, the default, they shoot at you: you hear a rising charge-up whine from their direction, then the shot. Steer out of line with them to dodge. Three hits and your vehicle explodes, which counts as a crash. You can shoot them too with Fire: three hits and their vehicle explodes and they are out of the race, for 50 cash. Change this in Settings under Rival racers.",
         "Before any race, on the start line, press Vehicle to switch to another vehicle you own.",
+        "Rivals mock you with friendly trash talk when they pass you, hit you or beat you. Turn this off in Settings under Rival taunts.",
+        "The game speaks for itself. With TalkBack off, tap a menu item once to hear it and again to choose it. Tap a line of text to hear it.",
         "Missions are goals that pay cash once, like shooting 4 bombs in one race.",
         "Levels: there are 1000 of them, on the main menu. They get longer, faster and twistier as you go, with cones from level 6, bombs from level 30 and targets from level 40. Every 25th level is a straight sprint, and every 50th is a boss level with everything at once that pays triple. Pass a level to open the next one.",
         "Mods change your vehicle: a bigger engine, a turbocharger or supercharger, a sport exhaust, a racing gearbox, a lightweight body, racing brakes, off-road suspension and armor plating. Buy a part once, then put it on or take it off for free. The turbo whistles and goes pssh when you shift, the supercharger whines, and the exhaust pops.",

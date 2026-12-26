@@ -327,14 +327,38 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
     }
 
     // ------------------------------------------------------------ menus
-    Button button(String label, View.OnClickListener click) {
+    // Self voicing: with TalkBack off, the game reads its own menus. The first tap on an item
+    // reads it, a second tap on the same item chooses it. Moving to an item with a keyboard or
+    // game controller reads it too, so Enter or A chooses it straight away.
+    View armedView;
+    long armedAt;
+    boolean hinted;
+
+    boolean armed(View v) { return armedView == v && System.currentTimeMillis() - armedAt < 8000; }
+
+    void arm(View v, String label) {
+        armedView = v;
+        armedAt = System.currentTimeMillis();
+        say(label);
+    }
+
+    Button button(String label, View.OnClickListener click) { return button(label, click, true); }
+
+    /** A menu button. Shop and garage buttons pass false: their first press already speaks and previews. */
+    Button button(String label, View.OnClickListener click, boolean tapToHear) {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
         b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         b.setPadding(dp(14), dp(10), dp(14), dp(10));
-        b.setOnClickListener(v -> { synth.click(); click.onClick(v); });
+        b.setOnClickListener(v -> {
+            synth.click();
+            if (tapToHear && !talkBack() && !armed(v)) { arm(v, label); return; }
+            armedView = null;
+            click.onClick(v);
+        });
+        b.setOnFocusChangeListener((v, has) -> { if (has && !talkBack() && !v.isInTouchMode()) arm(v, label); });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(0, dp(3), 0, dp(3));
         b.setLayoutParams(lp);
@@ -359,6 +383,8 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
         t.setTextColor(Color.WHITE);
         t.setPadding(dp(4), dp(8), dp(4), dp(8));
         t.setFocusable(true);
+        t.setOnClickListener(v -> { if (!talkBack()) say(s); });
+        t.setOnFocusChangeListener((v, has) -> { if (has && !talkBack() && !v.isInTouchMode()) say(s); });
         return t;
     }
 
@@ -402,13 +428,16 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
                     else if (g.seated.equals("on")) text = v.name + ", you are " + in + " it. Press to get " + out + ". " + v.desc;
                     else text = v.name + ", you are standing next to it. Press to get " + in + ". " + v.desc;
                     menuBox.addView(button(text, x -> {
-                        if (now) { view.shownVehicle = v; say(g.garageSeat()); showMenu("garage"); return; }
+                        if (now) {
+                            if (!talkBack() && !armed(x)) { arm(x, text); return; }
+                            view.shownVehicle = v; say(g.garageSeat()); showMenu("garage"); return;
+                        }
                         if (armed.equals(vid) && g.now < armedUntil) { say(g.chooseVehicle(vid)); view.shownVehicle = null; showMenu("garage"); }
                         else {
                             g.previewEngine(v); view.shownVehicle = v; armed = vid; armedUntil = g.now + 6;
                             say(v.name + ". Listen to the engine. Press again to get " + in + " it.");
                         }
-                    }));
+                    }, false));
                 }
                 menuBox.addView(button("Back", x -> back()));
                 break;
@@ -426,7 +455,7 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
                             g.previewEngine(v); view.shownVehicle = v; armed = v.id; armedUntil = g.now + 6;
                             say(v.name + ", " + v.price + " cash. Listen to the engine. Press again to buy it.");
                         }
-                    }));
+                    }, false));
                 }
                 if (count == 0) menuBox.addView(line("You own every vehicle!"));
                 break;
@@ -634,6 +663,7 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
                 settingButton("Quick start on the computer", Data.QUICK, () -> g.quickStart, v -> g.quickStart = v);
                 settingButton("Room echo", Data.ECHO, () -> g.echo, v -> { g.echo = v; synth.echo = v.equals("on"); synth.doorClose(0); });
                 settingButton("Rival racers", Data.RIVALS, () -> g.rivalsOpt, v -> g.rivalsOpt = v);
+                settingButton("Rival taunts", Data.ONOFF, () -> g.tauntsOpt, v -> g.tauntsOpt = v);
                 settingButton("Cones on the road", Data.ONOFF, () -> g.conesOpt, v -> g.conesOpt = v);
                 settingButton("Bombs on the road", Data.ONOFF, () -> g.bombsOpt, v -> g.bombsOpt = v);
                 settingButton("Puppies crossing the street", Data.ONOFF, () -> g.puppiesOpt, v -> g.puppiesOpt = v);
@@ -702,7 +732,10 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
         refreshControls();
         if (!name.equals("main") || !menuStack.isEmpty()) {
             title.post(() -> title.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null));
-            if (!talkBack()) say(title.getText().toString());
+            if (!talkBack()) {
+                say(title.getText().toString() + "." + (hinted ? "" : " Tap an item once to hear it, and again to choose it."));
+                hinted = true;
+            }
         }
     }
 
@@ -718,6 +751,8 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
     void focusIndex(int i) {
         if (i < menuBox.getChildCount()) {
             View v = menuBox.getChildAt(i);
+            armedView = v;                  // after a change, the next tap on it acts straight away
+            armedAt = System.currentTimeMillis();
             v.post(() -> { v.requestFocus(); v.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null); });
         }
     }
@@ -773,6 +808,7 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
         field.setText(game.profileNames[n]);
         field.selectAll();
         field.setContentDescription("Profile name");
+        if (!talkBack()) say((fresh ? "Name the new profile." : "Rename the profile.") + " Type a name, then press Save.");
         new AlertDialog.Builder(this)
             .setTitle(fresh ? "Name the new profile" : "Rename the profile")
             .setView(field)
