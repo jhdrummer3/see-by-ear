@@ -69,8 +69,8 @@ next race starts with you standing next to your vehicle.
 - Earn cash: 10 for each coin, a prize for passing a stage (double the first
   time), a bonus for clean driving, 20 for each target and 25 for each bomb
   you shoot.
-- Shop: ten vehicles, from the Little Hatchback to the Muscle Car, Rally Car,
-  Monster Truck, Race Car and the V12 Supercar.
+- Shop: fifteen vehicles, from the Little Hatchback to the Rally Car, Monster
+  Truck, Drift Coupe, Race Car, V12 Supercar, Electric Hypercar and Hypercar.
 - Upgrades for each vehicle: engine, steering, tires, bumper and a nitrous
   tank that gives you nitrous bottles at the start of each stage.
 - Power ups on the road: magnet, shield, turbo, autopilot and nitrous bottles.
@@ -89,6 +89,17 @@ next race starts with you standing next to your vehicle.
   fast, it jumps out of the way and the game asks you to slow down.
 - 28 achievements, each worth 50 cash, including Puppy Protector,
   Sharpshooter, Bomb Squad, Gold Rush and Speed Demon.
+- Career: four chapters (Rookie, Street, Pro and Legend) of four events each:
+  races against rival drivers you hear around you, and coin, shooting,
+  clean-run and time events. Shoot a rival ahead of you to slow them down.
+  Finishing a chapter pays a big bonus and opens the next one.
+- Missions: 15 goals that pay cash once, like shooting 4 bombs in one race.
+- Mods: buy parts for each vehicle and put them on or take them off for
+  free: a bigger engine, a turbocharger (it whistles, and goes pssh when you
+  shift), a supercharger (it whines), a sport exhaust (it pops), a racing
+  gearbox, a lightweight body, racing brakes, off-road suspension and armor.
+- Profiles: up to 4 people can each have their own name, cash, vehicles and
+  progress.
 - Difficulty on the main menu: Easy (the default), Medium or Hard. Hard pays the most cash.
 
 ## Install

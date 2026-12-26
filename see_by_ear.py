@@ -23,7 +23,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 APP = "See by Ear"
-VERSION = "3.7.0"
+VERSION = "3.8.0"
 SR = 48000
 CHUNK = 2048
 TWO_PI = 2 * math.pi
@@ -115,10 +115,104 @@ VEHICLES = [
          engine=dict(kind="piston", cyl=8, uneven=0.5, idle=600, redline=5000, gears=3, res=80),
          top=1.05, accel=1.1, steer=0.9, grip=1.3, tough=3.0),
     dict(id="supercar", name="Supercar", price=3000,
-         desc="A smooth V12 that howls all the way to 9500. The fastest vehicle in the game.",
+         desc="A smooth V12 that howls all the way to 9500.",
          engine=dict(kind="piston", cyl=12, uneven=0.03, idle=1000, redline=9500, gears=7, res=330),
          top=1.45, accel=2.1, steer=1.35, grip=1.5, tough=1.0),
+    dict(id="roadster", name="Classic Roadster", price=800,
+         desc="An old open top 4 cylinder with a happy, raspy little engine. Light and nimble.",
+         engine=dict(kind="piston", cyl=4, uneven=0.2, idle=800, redline=6000, gears=4, res=150),
+         top=1.05, accel=1.1, steer=1.25, grip=1.05, tough=0.9),
+    dict(id="buggy", name="Off-road Buggy", price=1200,
+         desc="A rattly 4 cylinder buggy with long legs. Gravel and cones hardly slow it down.",
+         engine=dict(kind="piston", cyl=4, uneven=0.3, idle=900, redline=7000, gears=5, res=190),
+         top=1.05, accel=1.4, steer=1.2, grip=1.3, tough=2.0),
+    dict(id="drift", name="Drift Coupe", price=1600,
+         desc="A turbo 6 cylinder coupe made to slide. The sharpest steering of any car.",
+         engine=dict(kind="piston", cyl=6, uneven=0.15, idle=900, redline=8500, gears=6, res=250),
+         top=1.2, accel=1.5, steer=1.45, grip=1.1, tough=1.0),
+    dict(id="hyper_ev", name="Electric Hypercar", price=5000,
+         desc="Four electric motors. Silent, and it leaps forward faster than anything else.",
+         engine=dict(kind="electric"),
+         top=1.5, accel=3.0, steer=1.4, grip=1.6, tough=1.0),
+    dict(id="hypercar", name="Hypercar", price=8000,
+         desc="A V10 that shrieks to 10500. The fastest vehicle in the game.",
+         engine=dict(kind="piston", cyl=10, uneven=0.05, idle=1100, redline=10500, gears=7, res=380),
+         top=1.6, accel=2.4, steer=1.4, grip=1.7, tough=1.1),
 ]
+# New vehicles are drawn with the shape of an older one, in their own colour.
+BASE = {"roadster": "hatch", "buggy": "rally", "drift": "sports", "hyper_ev": "electric", "hypercar": "supercar"}
+
+# Mods: parts you buy once for a vehicle, then put on or take off for free.
+# The numbers add to the vehicle's own: top speed, speed up, steering, toughness.
+MODS = [
+    dict(id="big_engine", name="Bigger engine", price=600, engine=True, top=0.08, accel=0.2,
+         desc="8 percent more top speed and 20 percent quicker speed up. A deeper, louder engine."),
+    dict(id="turbo", name="Turbocharger", price=900, engine=True, group="boost", top=0.06, accel=0.3,
+         desc="6 percent more top speed and 30 percent quicker speed up. It whistles as it spools up, "
+              "and goes pssh when you shift."),
+    dict(id="supercharger", name="Supercharger", price=1000, engine=True, group="boost", top=0.05, accel=0.35,
+         desc="5 percent more top speed and 35 percent quicker speed up. A whine that rises with the engine. "
+              "You can have a turbocharger or a supercharger, not both."),
+    dict(id="exhaust", name="Sport exhaust", price=350, engine=True, top=0.03,
+         desc="3 percent more top speed. A louder, rougher exhaust that pops and crackles when you shift."),
+    dict(id="gearbox", name="Racing gearbox", price=500, accel=0.1,
+         desc="Faster gear changes and 10 percent quicker speed up."),
+    dict(id="lightweight", name="Lightweight body", price=700, accel=0.15, steer=0.1, tough=-0.15,
+         desc="15 percent quicker speed up and 10 percent sharper steering, but cones slow you down more."),
+    dict(id="brakes", name="Racing brakes", price=300,
+         desc="Stops much faster when you brake."),
+    dict(id="suspension", name="Off-road suspension", price=450,
+         desc="Keeps much more speed off the road and on gravel."),
+    dict(id="armor", name="Armor plating", price=800,
+         desc="The first bomb in each race only slows you down instead of crashing you."),
+]
+MOD = {m["id"]: m for m in MODS}
+
+# Career: chapters of events. kind: race (against rivals), coins, clean, shoot or time.
+# A race needs you to finish in "place" or better; skill is how fast the rivals are.
+CAREER = [
+    dict(name="Rookie", bonus=500, events=[
+        dict(name="First rivals", stage=0, kind="race", place=3, rivals=3, skill=0.82, cash=150),
+        dict(name="Coin dash", stage=2, kind="coins", target=6, cash=120),
+        dict(name="Clean lap", stage=1, kind="clean", cash=150),
+        dict(name="Country showdown", stage=1, kind="race", place=1, rivals=3, skill=0.88, cash=250)]),
+    dict(name="Street", bonus=1000, events=[
+        dict(name="Cone weaver", stage=3, kind="race", place=2, rivals=3, skill=0.92, cash=300),
+        dict(name="Bomb squad", stage=5, kind="shoot", target=4, cash=300),
+        dict(name="Against the clock", stage=2, kind="time", target=1, cash=300),
+        dict(name="Night street race", stage=4, kind="race", place=1, rivals=3, skill=0.96, cash=450)]),
+    dict(name="Pro", bonus=2000, events=[
+        dict(name="Desert duel", stage=5, kind="race", place=1, rivals=3, skill=1.0, cash=550),
+        dict(name="Marksman", stage=6, kind="shoot", target=8, cash=500),
+        dict(name="Mountain clean run", stage=7, kind="clean", cash=550),
+        dict(name="Bomb alley brawl", stage=8, kind="race", place=1, rivals=3, skill=1.03, cash=700)]),
+    dict(name="Legend", bonus=5000, events=[
+        dict(name="Golden mountain", stage=7, kind="time", target=0, cash=800),
+        dict(name="King of the mountain", stage=7, kind="race", place=1, rivals=3, skill=1.06, cash=900),
+        dict(name="Demolition expert", stage=8, kind="shoot", target=10, cash=800),
+        dict(name="Final showdown", stage=9, kind="race", place=1, rivals=3, skill=1.1, cash=1500)]),
+]
+RIVAL_NAMES = ["Ace", "Blaze", "Viper", "Nova", "Diesel", "Ghost", "Jet", "Rocket", "Storm", "Flash", "Tank", "Comet"]
+
+# Missions: one-time goals that pay cash.
+MISSIONS = [
+    ("coin_collector", "Coin Collector", "Collect 8 coins in one race.", 150),
+    ("bomb_disposal", "Bomb Disposal", "Shoot 4 bombs in one race.", 200),
+    ("sharp_eye", "Sharp Eye", "Hit 8 targets in one race.", 250),
+    ("speed_trap", "Speed Trap", "Reach 180 kilometers an hour.", 250),
+    ("nitro_junkie", "Nitro Junkie", "Fire 3 nitrous bottles in one race.", 150),
+    ("puppy_pal", "Puppy Pal", "Help 3 puppies cross in one race.", 150),
+    ("flawless_finale", "Flawless Finale", "Pass the Grand finale without crashing.", 400),
+    ("first_win", "First Win", "Win a career race.", 200),
+    ("podium_regular", "Podium Regular", "Finish in the top 3 in 5 career races.", 300),
+    ("mechanic", "Mechanic", "Put on 3 mods.", 150),
+    ("gold_standard", "Gold Standard", "Win gold in 3 time trials.", 400),
+    ("marathon", "Marathon", "Drive 25 kilometers in total.", 200),
+    ("range_ace", "Range Ace", "Score 20 in the shooting range.", 250),
+    ("full_garage", "Full Garage", "Own 8 vehicles.", 500),
+    ("rookie_graduate", "Rookie Graduate", "Finish the Rookie chapter of the career.", 300),
+]
+MAX_PROFILES = 4
 VEHICLE = {v["id"]: v for v in VEHICLES}
 
 UPGRADES = [
@@ -222,7 +316,8 @@ DEFAULTS = dict(stage=0, edge="rumble", guide="soft", speed="auto", difficulty="
                 aim_help="on", quick_start="off", device="computer", ask_device="on", seated="on", touch_steer="joystick")
 PROGRESS = dict(cash=0, owned=["hatch"], vehicle="hatch", upgrades={}, achievements=[], passed=[],
                 total_coins=0, powerups=0, puppies=0, targets=0, bombs_shot=0, nitros=0, top_kmh=0,
-                distance=0.0, trials={}, range_best=0)
+                distance=0.0, trials={}, range_best=0, mods={}, missions=[], career={}, career_wins=0,
+                podiums=0)
 PUPPIES = [1, 2, 2, 2, 3, 2, 2, 3, 2, 3]    # puppies that run into the street on each stage
 PUPPY_CASH = 15
 PUPPY_COLOURS = [(170, 110, 60), (230, 200, 150), (60, 45, 35), (240, 240, 235)]
@@ -251,6 +346,10 @@ HELP_LINES = [
     "The shooting range is on the main menu. You stand still for 45 seconds. Left and Right turn your aim. Targets hum from where they are. When you are lined up the hum goes higher. Press F, Space or Enter to shoot. Do not shoot the ticking bombs.",
     "Spend cash in the Shop on new vehicles, and in Upgrades to make your vehicle better. Pick which vehicle to drive in the Garage. In the Garage you can also get out of your vehicle and back in, or walk over and get into another one. If you got out, your next race starts with you standing next to your vehicle.",
     "Achievements are special goals. Each one gives 50 cash.",
+    "Career is on the main menu: four chapters, Rookie, Street, Pro and Legend, with four events each. Some events are races against rivals. You hear each rival's engine from where they are: ahead of you it is clear, behind you it is muffled, and it pans to their side of the road. The game tells you when you pass someone or they pass you, and S tells your place. Shoot a rival ahead of you with F to slow them down for 2 seconds. Other events ask you to collect coins, shoot targets and bombs, drive a clean run, or beat a time. Finishing every event in a chapter pays a big bonus and opens the next one.",
+    "Missions are goals that pay cash once, like shooting 4 bombs in one race. See them in Missions on the main menu.",
+    "Mods change your vehicle: a bigger engine, a turbocharger or supercharger, a sport exhaust, a racing gearbox, a lightweight body, racing brakes, off-road suspension and armor plating. Buy a part once, then put it on or take it off for free. The turbo whistles and goes pssh when you shift, the supercharger whines, and the sport exhaust pops.",
+    "Profiles: up to 4 people can each have their own name, cash, vehicles and progress. Choose Profiles on the main menu to make, switch, rename or delete one.",
     "While driving: F shoots. N fires nitrous. S tells your speed, where you are and how far to go. O tells the goal. P or Space pauses. H tells the keys. Escape goes back to the menu.",
     "In menus: Up and Down move, Left and Right change a setting, Enter chooses, Escape goes back.",
     "Game controllers work: the left stick or D-pad steers, the right trigger speeds up and the left trigger brakes. A starts the race and shoots, B fires nitrous, X tells your status, Y repeats the last thing said, Start pauses and Back goes to the menu. In menus the D-pad moves, A chooses and B goes back.",
@@ -285,8 +384,32 @@ def config_path():
     return _path("XDG_CONFIG_HOME", "~/.config", "settings.json")
 
 
-def progress_path():
-    return _path("XDG_DATA_HOME", "~/.local/share", "progress.json")
+def progress_path(slot=1):
+    """Each profile has its own file; slot 1 keeps the old name, so older progress carries over."""
+    return _path("XDG_DATA_HOME", "~/.local/share", "progress.json" if slot == 1 else f"progress-{slot}.json")
+
+
+def profiles_path():
+    return _path("XDG_DATA_HOME", "~/.local/share", "profiles.json")
+
+
+def load_profiles():
+    """Which slot is playing, and the name in each slot that has a profile."""
+    raw = _load(profiles_path())
+    names = {}
+    for k, v in (raw.get("names") or {}).items():
+        if str(k).isdigit() and 1 <= int(k) <= MAX_PROFILES and isinstance(v, str) and v.strip():
+            names[int(k)] = v.strip()[:30]
+    if 1 not in names and (os.path.exists(progress_path(1)) or not names):
+        names[1] = "Driver 1"
+    active = raw.get("active", 1)
+    if active not in names:
+        active = min(names)
+    return dict(active=active, names=names)
+
+
+def save_profiles(prof):
+    _save(profiles_path(), dict(active=prof["active"], names={str(k): v for k, v in prof["names"].items()}))
 
 
 def _load(path):
@@ -327,9 +450,9 @@ def load_settings():
     return s
 
 
-def load_progress():
+def load_progress(slot=1):
     p = json.loads(json.dumps(PROGRESS))
-    for k, v in _load(progress_path()).items():
+    for k, v in _load(progress_path(slot)).items():
         if k in p and isinstance(v, type(p[k])):
             p[k] = v
     p["owned"] = [v for v in p["owned"] if v in VEHICLE] or ["hatch"]
@@ -822,6 +945,34 @@ def dry(fn):
 COIN = [(1, 1, 1), (1.59, 0.6, 0.8), (2.14, 0.45, 0.6), (2.65, 0.3, 0.5), (3.16, 0.2, 0.35)]
 
 
+class RivalVoice:
+    """A rival's engine: a buzzy tone that rises with their speed. From behind it sounds
+    muffled, because you hear it through your own car, and it pans to their side of the road."""
+
+    def __init__(self):
+        self.freq = Ramp(60)
+        self.gain = Ramp(0)
+        self.pan = Ramp(0)
+        self.dark = False
+        self.phase = 0.0
+        self.ks = np.arange(1, 9)
+
+    def render(self, n):
+        if self.gain.silent():
+            self.freq.take(n)
+            self.pan.take(n)
+            return None, 0
+        f = np.broadcast_to(np.asarray(self.freq.take(n), dtype=np.float64), (n,))
+        ph = self.phase + np.cumsum(TWO_PI * f / SR)
+        self.phase = float(ph[-1] % TWO_PI)
+        w = 1.0 / self.ks
+        if self.dark:
+            w = w * np.where(self.ks > 3, 0.2, 1.0)
+        sig = (w[:, None] * np.sin(np.outer(self.ks, ph))).sum(axis=0) / w.sum()
+        sig *= 0.75 + 0.25 * np.sin(ph * 2)      # the firing pulses
+        return (sig * self.gain.take(n)).astype(np.float32), self.pan.take(n)
+
+
 # ---------------------------------------------------------------- the mixer and sound effects
 class Audio:
     WET = 0.32
@@ -846,8 +997,11 @@ class Audio:
         self.edgetone = ToneLoop()
         self.turbo = NoiseLoop(self.high, "sine", 0.3, 3.0)
         self.nitro = NoiseLoop(self.high, "sine", 0.25, 11.0)
+        self.whistle = ToneLoop()   # a turbocharger spooling up
+        self.whine = ToneLoop()     # a supercharger
+        self.rival_voices = [RivalVoice() for _ in range(3)]
         self.voices = [self.tires, self.wind, self.rumble, self.gravel, self.offroad, self.edgetone, self.turbo,
-                       self.nitro]
+                       self.nitro, self.whistle, self.whine] + self.rival_voices
         self.send = 1.0
         self.echo = True
         self.reverb = Reverb()
@@ -1087,6 +1241,26 @@ class Audio:
         self.whoosh(1.4, 0.5, delay=0.05)
         self.sweep(90, 45, 0.5, 0.35)
 
+    def blowoff(self):
+        """A turbo's blow-off valve when you shift: pssh."""
+        self.noise(0.25, 0.2, self.high)
+
+    def backfire(self):
+        """A sport exhaust popping and crackling when you shift."""
+        for i in range(random.randint(2, 4)):
+            d = i * random.uniform(0.05, 0.09)
+            self.partials(random.uniform(90, 140), 0.06, 0.3, [(1, 1, 1), (2.2, 0.5, 0.4)], random.uniform(-0.2, 0.2), d)
+            self.noise(0.04, 0.18, self.low, 0.0, d)
+
+    def bump(self, pan):
+        """Two cars touching: a thud and a scrape of paint."""
+        self.partials(140, 0.25, 0.45, [(1, 1, 0.6), (2.1, 0.5, 0.4), (3.3, 0.2, 0.3)], pan)
+        self.scrape(0.3, 0.15, pan)
+
+    def rival_hit(self, pan):
+        self.target_hit(pan)
+        self.sweep(900, 300, 0.4, 0.12, pan, 0.05)
+
     def cheer(self, delay=0.0, dur=2.6):
         """A crowd at the finish line: voices as a swelling roar, and lots of clapping."""
         n = int(dur * SR)
@@ -1318,7 +1492,8 @@ PALETTE = {
 }
 LOOK = {"hatch": (205, 45, 45), "pickup": (40, 90, 195), "electric": (236, 236, 242), "sports": (246, 200, 30),
         "motorcycle": (32, 32, 38), "racecar": (30, 170, 82), "muscle": (150, 20, 30), "rally": (30, 80, 200),
-        "monster": (120, 40, 170), "supercar": (255, 120, 0)}
+        "monster": (120, 40, 170), "supercar": (255, 120, 0), "roadster": (20, 130, 130), "buggy": (235, 180, 30),
+        "drift": (240, 240, 240), "hyper_ev": (60, 60, 90), "hypercar": (200, 0, 40)}
 EXHAUST = {"hatch": [(80, 152)], "pickup": [(62, 156)], "sports": [(122, 152), (158, 152)],
            "motorcycle": [(178, 138)], "racecar": [(140, 152)], "electric": [],
            "muscle": [(70, 152), (210, 152)], "rally": [(196, 150)], "monster": [(40, 112), (240, 112)],
@@ -1485,6 +1660,7 @@ def car_sprite(vid, braking, night):
     """Draw a vehicle from behind on its own see-through picture."""
     s = pygame.Surface((280, 170), pygame.SRCALPHA)
     col = LOOK[vid]
+    vid = BASE.get(vid, vid)
     dark = darker(col)
     glass = (40, 60, 92)
     tyre = (18, 18, 20)
@@ -1853,6 +2029,16 @@ class View:
                 pts_d = [(x, cy - r), (x + r, cy), (x, cy + r), (x - r, cy)]
                 pygame.draw.polygon(s, CYAN, pts_d)
                 pygame.draw.polygon(s, (255, 255, 255), pts_d, max(1, int(r / 6)))
+        for r in sorted(getattr(self.game, "rivals", []) if objects else [], key=lambda r: -r["z"]):
+            dist = (r["z"] - z) * 0.6
+            if near_d < dist < D and not r["done"]:
+                p = project(dist, r["x"])
+                if p:
+                    w = max(6, int(p[2] * 2.4))
+                    spr = pygame.transform.smoothscale(self.sprite(r["vid"], r["stun"] > 0, night), (w, int(w * 170 / 280)))
+                    s.blit(spr, spr.get_rect(midbottom=(int(p[0]), int(p[1]))))
+                    if w > 40:
+                        self.text(s, r["name"], self.f_small, (255, 255, 255), (int(p[0]), int(p[1] - w * 0.7)), center=True)
         for b in self.booms:
             dist = (b[0] - z) * 0.6
             if near_d < dist < D:
@@ -1876,7 +2062,7 @@ class View:
             self.puff_t -= dt
             if self.puff_t <= 0:
                 self.puff_t = 0.12
-                for ex, ey in EXHAUST.get(vid, []):
+                for ex, ey in EXHAUST.get(BASE.get(vid, vid), []):
                     self.puffs.append([r.left + ex, r.top + ey, 4.0, 1.0])
         alive = []
         for p in self.puffs:
@@ -1902,7 +2088,7 @@ class View:
             return
         now = self.game.now
         if gs["turbo"] > 0:
-            for ex, ey in EXHAUST.get(vid, []) or [(140, 150)]:
+            for ex, ey in EXHAUST.get(BASE.get(vid, vid), []) or [(140, 150)]:
                 fx, fy = r.left + ex, r.top + ey
                 ln = random.uniform(18, 34)
                 pygame.draw.polygon(s, (255, 150, 30), [(fx - 8, fy), (fx + 8, fy), (fx, fy + ln)])
@@ -1916,7 +2102,7 @@ class View:
                 pygame.draw.line(s, (255, 255, 255), (cx_ + side * math.cos(a) * r1, cy_ + math.sin(a) * r1 * 0.5),
                                  (cx_ + side * math.cos(a) * r2, cy_ + math.sin(a) * r2 * 0.5), 2)
         if gs.get("nitrous", 0) > 0:
-            for ex, ey in EXHAUST.get(vid, []) or [(140, 150)]:
+            for ex, ey in EXHAUST.get(BASE.get(vid, vid), []) or [(140, 150)]:
                 fx, fy = r.left + ex, r.top + ey
                 ln = random.uniform(30, 52)
                 pygame.draw.polygon(s, (60, 120, 255), [(fx - 9, fy), (fx + 9, fy), (fx, fy + ln)])
@@ -1995,6 +2181,7 @@ class View:
             self.text(s, "Paused", self.f_huge, (255, 255, 255), (VW // 2, VH // 2 - 40), center=True)
 
         self.touch_bar(s)
+        self.naming_box(s)
         self.speech_bar(s)
         self.present()
 
@@ -2021,6 +2208,8 @@ class View:
             info += f"  Cones {gs['cones']}"
         if st.get("targets"):
             info += f"  Hits {gs['targets']}"
+        if g.rivals:
+            info = f"Pos {gs['pos']}/{len(g.rivals) + 1}  " + info
         if g.time_limit:
             info += f"  {max(0, round(g.time_limit - gs['time']))}s"
         self.text(s, info, self.f_small, (255, 255, 255), (VW - 270, 38))
@@ -2121,7 +2310,7 @@ class View:
         g = self.game
         self.button_rects = []
         buttons = g.touch_buttons()
-        t = g.touch
+        t = g.finger
         if t and g.phone() and g.state != "menu" and g.settings["touch_steer"] == "joystick":
             kx = t["x0"] + clamp(t["x"] - t["x0"], -70, 70)
             ky = t["y0"] + clamp(t["y"] - t["y0"], -70, 70)
@@ -2137,6 +2326,15 @@ class View:
             font = self.f_small if self.f_small.size(label)[0] < r.w - 8 else pygame.font.Font(None, 22)
             self.text(s, label, font, YELLOW if pressed else (255, 255, 255), r.center, center=True)
             self.button_rects.append((r, label, what))
+
+    def naming_box(self, s):
+        nm = self.game.naming
+        if not nm:
+            return
+        box = pygame.Rect(150, 200, VW - 300, 120)
+        self.panel(s, box, 220)
+        self.text(s, "Type a name, then press Enter", self.f_med, YELLOW, (box.centerx, box.y + 30), center=True)
+        self.text(s, nm["text"] + "_", self.f_big, (255, 255, 255), (box.centerx, box.y + 80), center=True)
 
     def speech_bar(self, s):
         msg = self.game.speech.last
@@ -2183,7 +2381,11 @@ class View:
 class Game:
     def __init__(self):
         self.settings = load_settings()
-        self.progress = load_progress()
+        self.profiles = load_profiles()
+        self.progress = load_progress(self.profiles["active"])
+        self.event = None
+        self.rivals = []
+        self.naming = None
         pygame.mixer.pre_init(SR, 32, 2, 512)
         pygame.init()
         for size in (32, -16):
@@ -2199,7 +2401,7 @@ class Game:
         self.speech = Speech(self.settings["voice"], self.settings["rate"])
         self.audio = Audio(self.settings["volume"])
         self.audio.echo = self.settings["echo"] == "on"
-        self.audio.engine.configure(self.vehicle()["engine"])
+        self.audio.engine.configure(self.engine_spec())
         self.running = True
         self.state = "menu"
         self.quit_armed = 0.0
@@ -2215,7 +2417,7 @@ class Game:
         self.menus = [Menu("Main menu", self.main_items)]
         if self.settings["ask_device"] == "on":
             self.menus.append(Menu("Where are you playing?", self.launch_items))
-        self.touch = None
+        self.finger = None
         self.fingers = set()
         self.pad = dict(x=0.0, gas=False, brake=False, hat=0, hatv=0)
         self.pads = {}
@@ -2242,14 +2444,36 @@ class Game:
         lv = self.progress["upgrades"].get(vid, {})
         return {k: int(lv.get(k, 0)) for k, _, _ in UPGRADES}
 
+    def mods_on(self, vid=None):
+        """The mods put on a vehicle right now."""
+        vid = vid or self.progress["vehicle"]
+        return [m for m, state in self.progress["mods"].get(vid, {}).items() if state == "on" and m in MOD]
+
     def car_stats(self):
         v, lv = self.vehicle(), self.levels()
-        return dict(top=v["top"] * (1 + 0.06 * lv["engine"]), accel=v["accel"] * (1 + 0.2 * lv["engine"]),
-                    steer=v["steer"] * (1 + 0.1 * lv["steering"]), grip=v["grip"] * (1 + 0.12 * lv["tires"]),
-                    tough=v["tough"] * (1 + 0.25 * lv["bumper"]))
+        on = self.mods_on()
+        add = {k: sum(MOD[m].get(k, 0) for m in on) for k in ("top", "accel", "steer", "tough")}
+        return dict(top=v["top"] * (1 + 0.06 * lv["engine"]) * (1 + add["top"]),
+                    accel=v["accel"] * (1 + 0.2 * lv["engine"]) * (1 + add["accel"]),
+                    steer=v["steer"] * (1 + 0.1 * lv["steering"]) * (1 + add["steer"]),
+                    grip=v["grip"] * (1 + 0.12 * lv["tires"]),
+                    tough=v["tough"] * (1 + 0.25 * lv["bumper"]) * (1 + add["tough"]),
+                    brake=1.6 if "brakes" in on else 1.0, offroad=1.6 if "suspension" in on else 1.0,
+                    shift=0.08 if "gearbox" in on else 0.18, armor="armor" in on,
+                    turbo="turbo" in on, supercharger="supercharger" in on, exhaust="exhaust" in on,
+                    loud=(1.15 if "big_engine" in on else 1.0) * (1.3 if "exhaust" in on else 1.0))
+
+    def engine_spec(self, vid=None):
+        """The engine with its mods: a bigger engine sounds deeper and lumpier."""
+        vid = vid or self.progress["vehicle"]
+        spec = dict(VEHICLE[vid]["engine"])
+        if spec["kind"] == "piston" and "big_engine" in self.mods_on(vid):
+            spec["res"] = spec.get("res", 150) * 0.85
+            spec["uneven"] = spec["uneven"] + 0.1
+        return spec
 
     def save(self):
-        _save(progress_path(), self.progress)
+        _save(progress_path(self.profiles["active"]), self.progress)
 
     def choice_label(self, key):
         for v, label in CHOICES[key]:
@@ -2278,12 +2502,283 @@ class Game:
             Item(f"Shop. You have {p['cash']} cash.", enter=lambda: self.open(Menu("Shop", self.shop_items))),
             Item(f"Upgrades for the {self.vehicle()['name']}.",
                  enter=lambda: self.open(Menu("Upgrades", self.upgrade_items))),
+            Item(f"Mods for the {self.vehicle()['name']}: bigger engine, turbo, exhaust and more. "
+                 f"{len(self.mods_on())} on.", enter=lambda: self.open(Menu("Mods", self.mod_items))),
+            Item(f"Career, {self.career_done_count()} of {sum(len(c['events']) for c in CAREER)} events done.",
+                 enter=lambda: self.open(Menu("Career", self.career_items))),
+            Item(f"Missions, {len(p['missions'])} of {len(MISSIONS)} done.",
+                 enter=lambda: self.open(Menu("Missions", self.mission_items))),
             Item(f"Achievements, {n_ach} of {len(ACHIEVEMENTS)}.",
                  enter=lambda: self.open(Menu("Achievements", self.achievement_items))),
+            Item(f"Profiles. You are playing as {self.profile_name()}.",
+                 enter=lambda: self.open(Menu("Profiles", self.profile_items))),
             Item("Settings", enter=lambda: self.open(Menu("Settings", self.settings_items))),
             Item("How to play", enter=lambda: self.open(Menu("How to play", self.help_items), quiet_title=True)),
             Item("Quit", enter=self.quit),
         ]
+
+    # --- profiles
+    def profile_name(self, slot=None):
+        return self.profiles["names"].get(slot or self.profiles["active"], "Driver")
+
+    def profile_items(self):
+        items = [Item(f"Profiles. Up to {MAX_PROFILES} people can each have their own cash, vehicles and progress.")]
+        for n in range(1, MAX_PROFILES + 1):
+            name = self.profiles["names"].get(n)
+            if not name:
+                items.append(Item(f"Slot {n}: empty. Choose it to make a new profile.",
+                                  enter=lambda n=n: self.new_profile(n)))
+                continue
+            p = self.progress if n == self.profiles["active"] else load_progress(n)
+            now = " Playing now." if n == self.profiles["active"] else ""
+            items.append(Item(f"Slot {n}: {name}. {p['cash']} cash, {len(p['owned'])} vehicles, "
+                              f"{len(p['achievements'])} achievements.{now}",
+                              enter=lambda n=n: self.open(Menu(f"Slot {n}", lambda n=n: self.slot_items(n)))))
+        return items
+
+    def slot_items(self, n):
+        name = self.profiles["names"].get(n, "")
+        items = []
+        if n != self.profiles["active"]:
+            items.append(Item(f"Play as {name}.", enter=lambda: self.switch_profile(n)))
+        if self.phone():
+            items.append(Item("Rename: plug in a keyboard to type a new name."))
+        else:
+            items.append(Item(f"Rename {name}. Type a new name, then press Enter.", enter=lambda: self.start_naming(n)))
+        if n == self.profiles["active"]:
+            items.append(Item("You are playing as this profile, so it cannot be deleted. Switch to another one first."))
+        else:
+            items.append(Item(f"Delete {name}. Choose it twice to delete.", enter=lambda: self.delete_profile(n)))
+        return items
+
+    def new_profile(self, n):
+        self.profiles["names"][n] = f"Driver {n}"
+        _save(progress_path(n), json.loads(json.dumps(PROGRESS)))
+        save_profiles(self.profiles)
+        self.switch_profile(n, quiet=True)
+        if self.phone():
+            self.say(f"New profile in slot {n}, Driver {n}. You are playing as Driver {n}. Main menu.")
+            self.menus = self.menus[:1]
+        else:
+            self.start_naming(n, new=True)
+
+    def switch_profile(self, n, quiet=False):
+        self.save()
+        self.profiles["active"] = n
+        save_profiles(self.profiles)
+        self.progress = load_progress(n)
+        self.audio.engine.configure(self.engine_spec())
+        if not quiet:
+            self.audio.cash()
+            self.menus = self.menus[:1]
+            self.menus[0].refresh()
+            self.say(f"You are playing as {self.profile_name()}, with {self.progress['cash']} cash. Main menu. "
+                     f"{self.menus[0].item.text}")
+
+    def delete_profile(self, n):
+        if getattr(self, "delete_armed", None) != n:
+            self.delete_armed = n
+            self.say(f"Choose it again to delete {self.profile_name(n)} and all their progress.")
+            return
+        self.delete_armed = None
+        name = self.profiles["names"].pop(n, "")
+        save_profiles(self.profiles)
+        try:
+            os.remove(progress_path(n))
+        except OSError:
+            pass
+        self.audio.denied()
+        self.back()
+        self.menus[-1].refresh()
+        self.say(f"{name} is deleted. {self.menus[-1].item.text}")
+
+    def start_naming(self, n, new=False):
+        self.naming = dict(slot=n, text="", new=new)
+        pygame.key.start_text_input()
+        self.say(("New profile. " if new else "") + "Type a name, then press Enter. Escape keeps "
+                 f"{self.profile_name(n)}.")
+
+    def naming_key(self, k):
+        nm = self.naming
+        if k in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            if nm["text"].strip():
+                self.profiles["names"][nm["slot"]] = nm["text"].strip()[:30]
+                save_profiles(self.profiles)
+            self.naming = None
+            pygame.key.stop_text_input()
+            self.menus = self.menus[:1]
+            self.menus[0].refresh()
+            self.say(f"The profile is called {self.profile_name(nm['slot'])}. Main menu. {self.menus[0].item.text}")
+        elif k == pygame.K_ESCAPE:
+            self.naming = None
+            pygame.key.stop_text_input()
+            self.menus = self.menus[:1]
+            self.menus[0].refresh()
+            self.say(f"Kept the name {self.profile_name(nm['slot'])}. Main menu. {self.menus[0].item.text}")
+        elif k == pygame.K_BACKSPACE:
+            if nm["text"]:
+                gone = nm["text"][-1]
+                nm["text"] = nm["text"][:-1]
+                self.say(f"{gone} deleted")
+        elif k in (pygame.K_UP, pygame.K_DOWN):
+            self.say(nm["text"] or "Nothing typed yet.")
+
+    def naming_text(self, text):
+        nm = self.naming
+        if len(nm["text"]) < 30:
+            nm["text"] += text
+            self.say("space" if text == " " else text)
+
+    # --- mods
+    def mod_items(self):
+        v, p = self.vehicle(), self.progress
+        have = p["mods"].get(v["id"], {})
+        items = [Item(f"Mods for the {v['name']}. You have {p['cash']} cash. Buy a part once, then put it on or "
+                      "take it off for free.")]
+        electric = v["engine"]["kind"] == "electric"
+        for m in MODS:
+            state = have.get(m["id"])
+            if m.get("engine") and electric:
+                items.append(Item(f"{m['name']}: not for electric vehicles."))
+                continue
+            if state == "on":
+                tail = "On. Choose it to take it off."
+            elif state == "off":
+                tail = "Off. Choose it to put it back on, for free."
+            else:
+                tail = f"{m['price']} cash."
+            items.append(Item(f"{m['name']}, {tail} {m['desc']}", enter=lambda m=m: self.use_mod(m)))
+        return items
+
+    def use_mod(self, m):
+        p, v = self.progress, self.vehicle()
+        have = p["mods"].setdefault(v["id"], {})
+        state = have.get(m["id"])
+        if state is None:
+            if p["cash"] < m["price"]:
+                self.audio.denied()
+                self.say(f"You need {m['price'] - p['cash']} more cash for the {m['name']}.")
+                return
+            p["cash"] -= m["price"]
+            self.audio.cash()
+            msg = f"You bought the {m['name']} and put it on the {v['name']}. You have {p['cash']} cash left."
+            state = "off"
+        else:
+            msg = ""
+        if state == "on":
+            have[m["id"]] = "off"
+            self.audio.kickstand()
+            msg = msg or f"{m['name']} taken off."
+        else:
+            off = [o for o in MODS if m.get("group") and o.get("group") == m["group"] and o["id"] != m["id"]
+                   and have.get(o["id"]) == "on"]
+            for o in off:
+                have[o["id"]] = "off"
+            have[m["id"]] = "on"
+            if not msg:
+                self.audio.kickstand()
+                msg = f"{m['name']} is on."
+            if off:
+                msg += f" The {off[0]['name']} came off, because you can only have one."
+        self.audio.engine.configure(self.engine_spec())
+        news = self.check_achievements()
+        self.save()
+        self.say(f"{msg} {news}".strip())
+
+    # --- career
+    def career_key(self, c, e):
+        return f"{c}-{e}"
+
+    def career_done_count(self):
+        return len(self.progress["career"])
+
+    def chapter_open(self, c):
+        return c == 0 or all(self.career_key(c - 1, e) in self.progress["career"]
+                             for e in range(len(CAREER[c - 1]["events"])))
+
+    def event_goal(self, ev):
+        st = STAGES[ev["stage"]]["name"]
+        k = ev["kind"]
+        if k == "race":
+            place = "first" if ev["place"] == 1 else f"in the top {ev['place']}"
+            return (f"A race against {ev['rivals']} rivals on {st}. Finish {place}. You hear their engines around "
+                    "you. Shoot a rival ahead of you with F to slow them down.")
+        if k == "coins":
+            return f"Collect {ev['target']} coins on {st}."
+        if k == "clean":
+            return f"Finish {st} without crashing or hitting a cone."
+        if k == "shoot":
+            return f"Shoot {ev['target']} targets or bombs on {st}."
+        limit = self.medal_times(ev["stage"])[ev["target"]]
+        return f"Finish {st} in {limit:.0f} seconds or less."
+
+    def career_items(self):
+        items = [Item("Career. Win every event in a chapter to open the next one and win a big bonus.")]
+        for c, ch in enumerate(CAREER):
+            done = sum(self.career_key(c, e) in self.progress["career"] for e in range(len(ch["events"])))
+            if not self.chapter_open(c):
+                items.append(Item(f"Chapter {c + 1}, {ch['name']}. Locked: finish chapter {c} first.",
+                                  enter=lambda c=c: self.say(f"Finish every event in chapter {c} first.")))
+                continue
+            items.append(Item(f"Chapter {c + 1}, {ch['name']}. {done} of {len(ch['events'])} events done. "
+                              f"Finishing it pays a {ch['bonus']} cash bonus.",
+                              enter=lambda c=c: self.open(Menu(f"Chapter {c + 1}, {CAREER[c]['name']}",
+                                                               lambda c=c: self.chapter_items(c)))))
+        return items
+
+    def chapter_items(self, c):
+        items = []
+        for e, ev in enumerate(CAREER[c]["events"]):
+            done = self.career_key(c, e) in self.progress["career"]
+            pay = f"Pays {ev['cash']} cash." if not done else f"Done. Playing again pays {ev['cash'] // 4} cash."
+            items.append(Item(f"Event {e + 1}, {ev['name']}. {self.event_goal(ev)} {pay}",
+                              enter=lambda e=e: self.setup_stage(CAREER[c]["events"][e]["stage"], event=(c, e))))
+        return items
+
+    # --- missions
+    def mission_items(self):
+        have = self.progress["missions"]
+        items = [Item(f"Missions: {len(have)} of {len(MISSIONS)} done. Each one pays cash once.")]
+        for mid, name, desc, cash in MISSIONS:
+            items.append(Item(f"{'Done' if mid in have else 'To do'}: {name}. {desc} Pays {cash} cash."))
+        return items
+
+    def check_missions(self, result=None):
+        p = self.progress
+        r = result or {}
+        g = self.g if result is not None and hasattr(self, "g") else {}
+        st_i = r.get("stage_i")
+        golds = sum(1 for v in p["trials"].values() if v.get("medal") == "gold")
+        installed = sum(1 for mods in p["mods"].values() for state in mods.values() if state == "on")
+        rookie = all(self.career_key(0, e) in p["career"] for e in range(len(CAREER[0]["events"])))
+        tests = {
+            "coin_collector": g.get("coins", 0) >= 8,
+            "bomb_disposal": g.get("bombs_shot", 0) >= 4,
+            "sharp_eye": g.get("targets", 0) >= 8,
+            "speed_trap": p["top_kmh"] >= 180,
+            "nitro_junkie": g.get("nitros", 0) >= 3,
+            "puppy_pal": g.get("puppies", 0) >= 3,
+            "flawless_finale": r.get("ok") and st_i == 9 and g.get("crashes", 1) == 0,
+            "first_win": p["career_wins"] >= 1,
+            "podium_regular": p["podiums"] >= 5,
+            "mechanic": installed >= 3,
+            "gold_standard": golds >= 3,
+            "marathon": p["distance"] >= 25000,
+            "range_ace": p["range_best"] >= 20,
+            "full_garage": len(p["owned"]) >= 8,
+            "rookie_graduate": rookie,
+        }
+        new, cash = [], 0
+        for mid, name, _, pay in MISSIONS:
+            if tests.get(mid) and mid not in p["missions"]:
+                p["missions"].append(mid)
+                p["cash"] += pay
+                cash += pay
+                new.append(name)
+        if not new:
+            return ""
+        word = "Mission" if len(new) == 1 else "Missions"
+        return f"{word} done: {', '.join(new)}! Plus {cash} cash."
 
     def garage_items(self):
         items = []
@@ -2513,7 +3008,7 @@ class Game:
         self.settings["seated"] = "on"
         _save(config_path(), self.settings)
         self.save()
-        self.audio.engine.configure(self.vehicle()["engine"])
+        self.audio.engine.configure(self.engine_spec())
         self.say(f"You got {'on' if vid == 'motorcycle' else 'in'} the {self.vehicle()['name']}. You are now driving it.")
 
     def buy_vehicle(self, vid):
@@ -2526,7 +3021,7 @@ class Game:
         p["cash"] -= v["price"]
         p["owned"].append(vid)
         p["vehicle"] = vid
-        self.audio.engine.configure(v["engine"])
+        self.audio.engine.configure(self.engine_spec())
         self.audio.cash()
         news = self.check_achievements()
         self.save()
@@ -2597,19 +3092,22 @@ class Game:
             p["achievements"].append("big_saver")
             p["cash"] += ACHIEVEMENT_CASH
             new.append("Big Saver")
+        missions = self.check_missions(result)
         if not new:
-            return ""
+            if missions:
+                self.audio.achievement(delay=0.9)
+            return missions
         self.audio.achievement(delay=0.9)
         names = ", ".join(new)
         word = "Achievement" if len(new) == 1 else "Achievements"
-        return f"{word} unlocked: {names}! Plus {ACHIEVEMENT_CASH * len(new)} cash."
+        return f"{word} unlocked: {names}! Plus {ACHIEVEMENT_CASH * len(new)} cash. {missions}".strip()
 
     def quit(self):
         self.running = False
 
     # --- previews in menus
     def preview_engine(self, vid):
-        self.audio.engine.configure(VEHICLE[vid]["engine"])
+        self.audio.engine.configure(self.engine_spec(vid))
         self.preview = dict(kind="engine", t=0.0, dur=2.6, spec=VEHICLE[vid]["engine"], vid=vid)
         self.shown_vehicle = vid
 
@@ -2626,7 +3124,7 @@ class Game:
         a = self.audio
         if t >= pv["dur"]:
             a.silence()
-            a.engine.configure(self.vehicle()["engine"])
+            a.engine.configure(self.engine_spec())
             self.preview = None
             return
         if pv["kind"] == "engine":
@@ -2683,7 +3181,7 @@ class Game:
     def build_objects(self, st):
         n_power = DIFFICULTY[self.settings["difficulty"]]["powerups"]
         types = ["coin"] * st["coins"] + ["cone"] * st["cones"] + ["power"] * n_power + \
-            ["puppy"] * PUPPIES[STAGES.index(st)] + ["bomb"] * self.n_bombs(st) + ["target"] * self.n_targets(st)
+            ["puppy"] * (0 if self.event and self.event_def()["kind"] == "race" else PUPPIES[STAGES.index(st)]) + ["bomb"] * self.n_bombs(st) + ["target"] * self.n_targets(st)
         kinds = [k for k in POWERUPS if k != "nitrous" or self.settings["nitrous_road"] == "on"]
         random.shuffle(types)
         spacing = (st["len"] - 220) / max(1, len(types))
@@ -2695,10 +3193,15 @@ class Game:
                 for i, ty in enumerate(types)]
 
     def n_bombs(self, st):
-        return st.get("bombs", 0) if self.settings["bombs"] == "on" else 0
+        forced = self.event_def() and self.event_def()["kind"] == "shoot"
+        return st.get("bombs", 0) if self.settings["bombs"] == "on" or forced else 0
 
     def n_targets(self, st):
-        return st.get("targets", 0) if self.settings["targets"] == "on" else 0
+        forced = self.event_def() and self.event_def()["kind"] == "shoot"
+        return st.get("targets", 0) if self.settings["targets"] == "on" or forced else 0
+
+    def event_def(self):
+        return CAREER[self.event[0]]["events"][self.event[1]] if self.event else None
 
     def need_targets(self, st=None):
         st = st or self.stage
@@ -2713,9 +3216,10 @@ class Game:
             notes.append("Targets are off in Settings, so you don't need to hit any.")
         return (" " + " ".join(notes)) if notes else ""
 
-    def setup_stage(self, i, trial=False):
+    def setup_stage(self, i, trial=False, event=None):
         self.preview = None
         self.trial = trial
+        self.event = event
         self.audio.silence()
         self.view.pops = []
         self.view.puffs = []
@@ -2725,18 +3229,28 @@ class Game:
         self.diff = DIFFICULTY[self.settings["difficulty"]]
         self.cs = self.car_stats()
         v = self.vehicle()
-        self.audio.engine.configure(v["engine"])
+        self.audio.engine.configure(self.engine_spec())
         self.car = dict(x=0.0, z=0.0, speed=0.0)
         self.road = self.build_road(st)
         self.objects = self.build_objects(st)
-        self.time_limit = st["time"] * self.diff["time"] if st["time"] and not trial else 0
+        self.time_limit = st["time"] * self.diff["time"] if st["time"] and not trial and not event else 0
+        self.rivals = []
+        ev = self.event_def()
+        if ev and ev["kind"] == "race":
+            names = random.sample(RIVAL_NAMES, ev["rivals"])
+            cars = [x["id"] for x in VEHICLES if x["id"] != "motorcycle"]
+            for k, name in enumerate(names):
+                self.rivals.append(dict(name=name, z=10.0 * (k + 1), x=(-0.45, 0.45, 0.0)[k % 3], speed=0.0,
+                                        skill=ev["skill"] * random.uniform(0.97, 1.03), done=False, finish=0.0,
+                                        stun=0.0, ahead=True, vid=random.choice(cars), wob=random.uniform(0, 6)))
         bottles = self.levels()["nitrous"]
         self.g = dict(time=0.0, coins=0, cones=0, crashes=0, off_time=0.0, was_off=False, next_guide=0.0,
                       half=False, near=False, s30=False, s10=False, gear=0, shift_until=0.0,
                       powerups=0, puppies=0, scares=0, magnet=0.0, turbo=0.0, autopilot=0.0, shield=False,
                       in_car=False, engine_on=False, crank_until=0.0, eng_level=0.0, flare=0.0,
                       bottles=bottles, nitrous=0.0, nitros=0, targets=0, bombs=0, bombs_shot=0, shots=0,
-                      next_shot=0.0, top_kmh=0.0)
+                      next_shot=0.0, top_kmh=0.0, pos=len(self.rivals) + 1, bump_t=0.0, rival_hits=0,
+                      armor=self.cs["armor"])
         nitro = (f" You have {bottles} nitrous {'bottle' if bottles == 1 else 'bottles'}. Press N to fire one."
                  if bottles else "")
         if (self.settings["quick_start"] == "on" or self.phone()) and self.settings["seated"] == "on":
@@ -2746,6 +3260,12 @@ class Game:
         else:
             where = f" You are standing next to your {v['name']}. " + ("Tap the screen to get in." if self.phone()
                                                                        else "Press E to get in.")
+        if ev:
+            c, e = event
+            self.title = f"Career: {ev['name']}"
+            self.state = "ready"
+            self.say(f"Career, chapter {c + 1}, event {e + 1}, {ev['name']}. {self.event_goal(ev)}{nitro}{where}")
+            return
         if trial:
             gold, silver, bronze = self.medal_times(i)
             self.title = f"Time trial: {st['name']}"
@@ -2797,7 +3317,7 @@ class Game:
                     axis=None)
         if pad["x"]:
             keys["axis"] = pad["x"]
-        t = self.touch
+        t = self.finger
         if t and self.phone() and self.state != "menu":
             if self.settings["touch_steer"] == "joystick":
                 dx, dy = (t["x"] - t["x0"]) / 70, (t["y"] - t["y0"]) / 70
@@ -2832,9 +3352,11 @@ class Game:
                 [("Status", lambda: self.range_key(pygame.K_s)), ("Menu", lambda: self.to_menu("Main menu."))]
         if s == "result":
             out = []
-            if not self.trial and self.result_ok and self.stage_i < len(STAGES) - 1:
-                out.append(("Next stage", lambda: self.setup_stage(self.stage_i + 1)))
-            return out + [("Play again", lambda: self.setup_stage(self.stage_i, self.trial)),
+            if self.event and self.result_ok and self.event[1] + 1 < len(CAREER[self.event[0]]["events"]):
+                out.append(("Next event", lambda: self.replay(True)))
+            elif not self.event and not self.trial and self.result_ok and self.stage_i < len(STAGES) - 1:
+                out.append(("Next stage", lambda: self.replay(True)))
+            return out + [("Play again", lambda: self.replay(False)),
                           ("Menu", lambda: self.to_menu("Main menu."))]
         g, bike = self.g, self.is_bike()
         out = [(("Get off" if bike else "Get out") if g["in_car"] else ("Get on" if bike else "Get in"), self.toggle_in_out),
@@ -2942,7 +3464,7 @@ class Game:
                 else:
                     self.button_hold = hit
                 return
-            self.touch = dict(x=x, y=y, x0=x, y0=y, t0=self.now, moved=False)
+            self.finger = dict(x=x, y=y, x0=x, y0=y, t0=self.now, moved=False)
             return
         if self.button_hold:
             if kind == "up":
@@ -2951,7 +3473,7 @@ class Game:
                     self.audio.click()
                     held[1]()
             return
-        t = self.touch
+        t = self.finger
         if not t:
             return
         t["x"], t["y"] = x, y
@@ -2959,7 +3481,7 @@ class Game:
             t["moved"] = True
         if kind != "up":
             return
-        self.touch = None
+        self.finger = None
         dur = self.now - t["t0"]
         if t["moved"]:
             return
@@ -3037,7 +3559,12 @@ class Game:
         rpm = start + within * (sp["redline"] * 0.92 - start)
         if gear > self.g["gear"]:
             self.audio.shift()
-            self.g["shift_until"] = self.now + 0.18
+            cs = getattr(self, "cs", {})
+            self.g["shift_until"] = self.now + cs.get("shift", 0.18)
+            if cs.get("turbo"):
+                self.audio.blowoff()
+            if cs.get("exhaust"):
+                self.audio.backfire()
         self.g["gear"] = gear
         return clamp(rpm, sp["idle"], sp["redline"])
 
@@ -3136,7 +3663,7 @@ class Game:
             a.engine.rpm.target = sp["idle"] * (0.3 + 0.7 * g["eng_level"])
         a.engine.throttle.target = throttle if g["engine_on"] else 0.0
         level = g["eng_level"] if g["eng_level"] > 0.01 else 0.0
-        a.engine.gain.target = 0.4 * self.settings["engine_vol"] * level
+        a.engine.gain.target = 0.4 * self.settings["engine_vol"] * level * getattr(self, "cs", {}).get("loud", 1.0)
 
     def update(self, dt, keys=None):
         keys = keys if keys is not None else self.held()
@@ -3167,7 +3694,7 @@ class Game:
         can_go = g["in_car"] and g["engine_on"]
         if not can_go or (opt["speed"] == "auto" and keys["down"]):
             braking = keys["down"] and g["in_car"]
-            car["speed"] = max(0.0, car["speed"] - (12 if braking else 1.5) * dt)
+            car["speed"] = max(0.0, car["speed"] - (12 * cs["brake"] if braking else 1.5) * dt)
             throttle = 0.0
         elif opt["speed"] == "auto":
             throttle = 1.0 if car["speed"] < limit - 0.3 else 0.35
@@ -3177,7 +3704,7 @@ class Game:
                 car["speed"] += accel * 1.2 * dt
                 throttle = 1.0
             elif keys["down"]:
-                car["speed"] -= 12 * dt
+                car["speed"] -= 12 * cs["brake"] * dt
                 throttle = 0.0
             else:
                 car["speed"] -= 1 * dt
@@ -3188,7 +3715,7 @@ class Game:
         ax = abs(car["x"])
         off = ax > 1
         if off:
-            cap = top * min(0.8, 0.35 * cs["grip"] * math.sqrt(cs["tough"]))
+            cap = top * min(0.9, 0.35 * cs["grip"] * math.sqrt(cs["tough"]) * cs["offroad"])
             if car["speed"] > cap:
                 car["speed"] = max(cap, car["speed"] - 15 * dt)
 
@@ -3226,6 +3753,15 @@ class Game:
         a.wind.gain.target = 0.12 * (car["speed"] / 30) ** 2
         a.turbo.gain.target = 0.12 if g["turbo"] > 0 else 0
         a.nitro.gain.target = 0.2 if nos else 0
+        sp_e = self.vehicle()["engine"]
+        rfrac = clamp(rpm / sp_e["redline"], 0, 1) if sp_e["kind"] == "piston" else 0.0
+        on = g["engine_on"] and sp_e["kind"] == "piston"
+        a.whistle.freq.target = 1800 + 2600 * rfrac * (0.4 + 0.6 * throttle)
+        a.whistle.gain.target = 0.035 * rfrac * throttle if (on and cs["turbo"]) else 0
+        a.whine.freq.target = 300 + rpm * 0.25
+        a.whine.gain.target = (0.02 + 0.03 * throttle) * rfrac if (on and cs["supercharger"]) else 0
+        if self.rivals:
+            self.update_rivals(dt)
         g["top_kmh"] = max(g["top_kmh"], car["speed"] * 3.6)
 
         # edge of the road
@@ -3313,6 +3849,55 @@ class Game:
                 return
         if car["z"] >= st["len"]:
             self.end_stage(True)
+
+    @staticmethod
+    def ordinal(n):
+        return {1: "1st", 2: "2nd", 3: "3rd"}.get(n, f"{n}th")
+
+    def update_rivals(self, dt):
+        """Rivals drive the course at their own pace. You hear each one's engine from where they are."""
+        car, g, a, st = self.car, self.g, self.audio, self.stage
+        base = st["kmh"] / 3.6 * self.diff["speed"]
+        for k, r in enumerate(self.rivals):
+            voice = a.rival_voices[k] if k < len(a.rival_voices) else None
+            if not r["done"]:
+                target = base * r["skill"] * (0.5 if r["stun"] > 0 else 1.0)
+                gap = r["z"] - car["z"]
+                if gap < -80:
+                    target *= 1.06       # rivals who fall far behind push harder
+                elif gap > 120:
+                    target *= 0.97
+                r["stun"] = max(0.0, r["stun"] - dt)
+                r["speed"] += clamp(target - r["speed"], -8 * dt, 4.5 * dt)
+                r["z"] += r["speed"] * dt
+                lane = (-0.45, 0.45, 0.0)[k % 3] + 0.15 * math.sin(self.now * 0.4 + r["wob"])
+                r["x"] += clamp(lane - r["x"], -0.4 * dt, 0.4 * dt)
+                if r["z"] >= st["len"]:
+                    r["done"] = True
+                    r["finish"] = g["time"]
+                # bumping into a rival
+                if abs(r["z"] - car["z"]) < 3.5 and abs(r["x"] - car["x"]) < 0.3 and self.now > g["bump_t"]:
+                    g["bump_t"] = self.now + 1.5
+                    side = 1 if car["x"] >= r["x"] else -1
+                    car["x"] += side * 0.15
+                    car["speed"] *= 0.85
+                    r["speed"] *= 0.9
+                    a.bump(clamp((r["x"] - car["x"]) * 1.4, -1, 1))
+                    self.say(f"Bump with {r['name']}!")
+            # passing
+            ahead = r["done"] or r["z"] > car["z"]
+            if ahead != r["ahead"] and not r["done"]:
+                r["ahead"] = ahead
+                pos = 1 + sum(1 for x in self.rivals if x["done"] or x["z"] > car["z"])
+                self.say(f"{r['name']} passed you. {self.ordinal(pos)}." if ahead
+                         else f"Passed {r['name']}! {self.ordinal(pos)}.")
+            if voice:
+                dz = r["z"] - car["z"]
+                voice.freq.target = 45 + 110 * clamp(r["speed"] / max(base, 1), 0, 1.4)
+                voice.gain.target = 0 if r["done"] else 0.22 * clamp(1 - abs(dz) / 90, 0, 1) ** 1.5
+                voice.pan.target = clamp((r["x"] - car["x"]) * 1.4, -1, 1)
+                voice.dark = dz < 0
+        g["pos"] = 1 + sum(1 for x in self.rivals if x["done"] or x["z"] > car["z"])
 
     def update_puppy(self, ob, dist, dt, width):
         """A puppy runs into the street, sits barking in a lane, then trots off."""
@@ -3438,6 +4023,18 @@ class Game:
             if 0 < d < best_d and self.lined_up(ob):
                 best, best_d = ob, d
         if best is None:
+            for r in self.rivals:
+                d = r["z"] - car["z"]
+                if not r["done"] and 0 < d < SHOT_RANGE and abs(r["x"] - car["x"]) < self.aim_width() and d < best_d:
+                    best, best_d = r, d
+            if best is not None:
+                best["stun"] = 2.0
+                g["rival_hits"] += 1
+                pan = clamp((best["x"] - car["x"]) * 1.4, -1, 1)
+                a.rival_hit(pan)
+                self.view.pop("Hit!", YELLOW)
+                self.say(f"Hit {best['name']}! They slow down.")
+                return
             a.miss(random.choice((-0.6, 0.6)))
             return
         best["done"] = True
@@ -3487,6 +4084,14 @@ class Game:
             self.view.pop("Shield!", CYAN)
             self.say("Boom! Your shield blocked the blast!")
             return
+        if g["armor"]:
+            g["armor"] = False
+            a.explosion(0.6, pan)
+            a.bump(pan)
+            self.car["speed"] *= 0.5
+            self.view.pop("Armor!", CYAN)
+            self.say("Boom! Your armor took the blast. It will not save you again this race.")
+            return
         g["bombs"] += 1
         a.explosion(0.8, pan)
         self.crash(bomb=True)
@@ -3531,8 +4136,13 @@ class Game:
     def end_stage(self, finished, reason=""):
         self.state = "result"
         self.audio.silence()
+        for v in self.audio.rival_voices:
+            v.gain.target = 0
         if self.trial:
             self.end_trial(finished, reason)
+            return
+        if self.event:
+            self.end_event(finished, reason)
             return
         st, g, p = self.stage, self.g, self.progress
         problems = []
@@ -3596,6 +4206,78 @@ class Game:
             msg = ["Stage not passed.", reason, *problems, stats, money, news,
                    "Press Enter or R to try again, or Escape for the menu."]
         self.say(" ".join(m for m in msg if m))
+
+    def end_event(self, finished, reason):
+        st, g, p = self.stage, self.g, self.progress
+        c, e = self.event
+        ev = self.event_def()
+        k = ev["kind"]
+        pos = 1 + sum(1 for r in self.rivals if r["done"])
+        if not finished:
+            ok, why = False, reason
+        elif k == "race":
+            ok = pos <= ev["place"]
+            why = f"You finished {self.ordinal(pos)}." + ("" if ok else f" You needed {self.ordinal(ev['place'])} or better.")
+        elif k == "coins":
+            ok, why = g["coins"] >= ev["target"], f"You collected {g['coins']} of {ev['target']} coins."
+        elif k == "clean":
+            ok = g["crashes"] == 0 and g["cones"] == 0
+            why = "A clean run!" if ok else f"You crashed {g['crashes']} times and hit {g['cones']} cones."
+        elif k == "shoot":
+            hits = g["targets"] + g["bombs_shot"]
+            ok, why = hits >= ev["target"], f"You shot {hits} of {ev['target']}."
+        else:
+            limit = self.medal_times(ev["stage"])[ev["target"]]
+            ok, why = g["time"] <= limit, f"Your time was {g['time']:.1f} seconds. You needed {limit:.0f}."
+        if finished and k == "race":
+            if pos == 1:
+                p["career_wins"] += 1
+            if pos <= 3:
+                p["podiums"] += 1
+        key = self.career_key(c, e)
+        first = ok and key not in p["career"]
+        prize = (ev["cash"] if first else ev["cash"] // 4) if ok else 0
+        bonus = 0
+        if first:
+            p["career"][key] = True
+            if all(self.career_key(c, x) in p["career"] for x in range(len(CAREER[c]["events"]))):
+                bonus = CAREER[c]["bonus"]
+        self.result_ok = ok
+        coin_cash = g["coins"] * COIN_CASH
+        hit_cash = g["targets"] * TARGET_CASH + g["bombs_shot"] * BOMB_CASH
+        puppy_cash = g["puppies"] * PUPPY_CASH
+        earned = prize + bonus + coin_cash + hit_cash + puppy_cash
+        p["cash"] += earned
+        self.bank()
+        news = self.check_achievements(dict(ok=finished, stage=st, coins=g["coins"], cones=g["cones"], crashes=g["crashes"],
+                                            off_time=g["off_time"], bombs=g["bombs"], stage_i=self.stage_i))
+        self.save()
+        parts = [f"{v} for {w}" for v, w in ((prize, "the event"), (bonus, f"finishing the {CAREER[c]['name']} chapter"),
+                                             (coin_cash, "coins"), (hit_cash, "shooting"), (puppy_cash, "puppies")) if v]
+        money = f"You earned {earned} cash" + (f": {', '.join(parts)}." if parts else ".") + f" You have {p['cash']} cash."
+        if ok:
+            self.audio.finish()
+            self.result_title = "Event complete!"
+            more = " The next chapter is open!" if bonus and c + 1 < len(CAREER) else ""
+            nxt = "Press Enter for the next event" if e + 1 < len(CAREER[c]["events"]) else "Press Enter to race it again"
+            msg = ["Event complete!", why, money + more, news, f"{nxt}, R to race this one again, or Escape for the menu."]
+        else:
+            self.audio.fail()
+            self.result_title = "Event not passed"
+            msg = ["Event not passed.", why, money, news, "Press Enter or R to try again, or Escape for the menu."]
+        self.say(" ".join(m for m in msg if m))
+
+    def replay(self, next_one=True):
+        """After a race: go on to the next stage or event, or race this one again."""
+        if self.event:
+            c, e = self.event
+            if next_one and self.result_ok and e + 1 < len(CAREER[c]["events"]):
+                e += 1
+            self.setup_stage(CAREER[c]["events"][e]["stage"], event=(c, e))
+            return
+        nxt = self.stage_i + 1 if (next_one and self.result_ok and not self.trial and self.stage_i < len(STAGES) - 1) \
+            else self.stage_i
+        self.setup_stage(nxt, self.trial)
 
     def end_trial(self, finished, reason):
         st, g, p = self.stage, self.g, self.progress
@@ -3774,6 +4456,22 @@ class Game:
 
     def status(self):
         st, g, car = self.stage, self.g, self.car
+        if self.rivals:
+            ahead = [r for r in self.rivals if not r["done"] and r["z"] > car["z"]]
+            behind = [r for r in self.rivals if not r["done"] and r["z"] <= car["z"]]
+            near = ""
+            if ahead:
+                r = min(ahead, key=lambda r: r["z"])
+                near += f" {r['name']} is {round(r['z'] - car['z'])} meters ahead."
+            if behind:
+                r = max(behind, key=lambda r: r["z"])
+                near += f" {r['name']} is {round(car['z'] - r['z'])} meters behind."
+            self.say(f"You are {self.ordinal(g['pos'])} of {len(self.rivals) + 1}.{near} {self.status_text()}")
+            return
+        self.say(self.status_text())
+
+    def status_text(self):
+        st, g, car = self.stage, self.g, self.car
         s = (f"Speed {round(car['speed'] * 3.6)}. {max(0, round(st['len'] - car['z']))} meters to go. "
              f"You are {self.where()}.")
         if st["coins"]:
@@ -3802,7 +4500,7 @@ class Game:
             active.append("Shield")
         if active:
             s += " Power ups on: " + ", ".join(active) + "."
-        self.say(s)
+        return s
 
     def pause(self, on):
         if on and self.state == "driving":
@@ -3817,6 +4515,9 @@ class Game:
     def key(self, k):
         if k in (pygame.K_LCTRL, pygame.K_RCTRL):
             self.speech.stop()
+            return
+        if self.naming:
+            self.naming_key(k)
             return
         if k == pygame.K_TAB:
             self.speech.say(self.speech.last)
@@ -3850,11 +4551,9 @@ class Game:
                 self.start_countdown()
         elif s == "result":
             if k in (pygame.K_RETURN, pygame.K_KP_ENTER):
-                nxt = self.stage_i + 1 if (self.result_ok and not self.trial and self.stage_i < len(STAGES) - 1) \
-                    else self.stage_i
-                self.setup_stage(nxt, self.trial)
+                self.replay(True)
             elif k == pygame.K_r:
-                self.setup_stage(self.stage_i, self.trial)
+                self.replay(False)
         elif s in ("driving", "paused"):
             if s == "driving" and k == pygame.K_f:
                 self.fire()
@@ -3937,6 +4636,8 @@ class Game:
                     self.quit()
                 elif ev.type == pygame.KEYDOWN:
                     self.key(ev.key)
+                elif ev.type == pygame.TEXTINPUT and self.naming:
+                    self.naming_text(ev.text)
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                     self.pointer("down", ev.pos)
                 elif ev.type == pygame.MOUSEMOTION and ev.buttons[0]:
@@ -3946,7 +4647,7 @@ class Game:
                 elif ev.type == pygame.FINGERDOWN:
                     self.fingers.add(ev.finger_id)
                     if len(self.fingers) == 2 and self.state in ("driving", "range"):
-                        self.touch = None   # a tap with two fingers shoots
+                        self.finger = None   # a tap with two fingers shoots
                         self.fire() if self.state == "driving" else self.range_fire()
                 elif ev.type == pygame.FINGERUP:
                     self.fingers.discard(ev.finger_id)
