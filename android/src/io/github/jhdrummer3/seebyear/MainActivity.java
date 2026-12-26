@@ -1,0 +1,549 @@
+package io.github.jhdrummer3.seebyear;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.os.Bundle;
+import android.speech.tts.TextToSpeech;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.Surface;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.view.accessibility.AccessibilityManager;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+public final class MainActivity extends Activity implements Game.Host, SensorEventListener {
+    Synth synth;
+    Game game;
+    GameView view;
+    FrameLayout root;
+    ScrollView menuScroll;
+    LinearLayout menuBox;
+    LinearLayout controls;
+    TextToSpeech tts;
+    boolean ttsReady;
+    AccessibilityManager am;
+    SensorManager sensors;
+    double tiltSteer, keySteer, touchSteer;
+    boolean keyLeft, keyRight;
+    String menuName = "main";
+    final List<String> menuStack = new ArrayList<>();
+    String armed = "";
+    double armedUntil;
+    long backAt;
+    double tiltTestUntil;
+    String lastTiltWord = "";
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        am = (AccessibilityManager) getSystemService(Context.ACCESSIBILITY_SERVICE);
+        sensors = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        synth = new Synth();
+        game = new Game(synth, this, getSharedPreferences("see-by-ear", MODE_PRIVATE));
+        applyOrientation();
+        view = new GameView(this, game);
+        root = new FrameLayout(this);
+        root.addView(view, new FrameLayout.LayoutParams(-1, -1));
+        view.setOnTouchListener((v, e) -> {
+            if (talkBack()) return false;
+            int act = e.getActionMasked();
+            if (act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_MOVE)
+                touchSteer = e.getX() < v.getWidth() / 2f ? -1 : 1;
+            else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) touchSteer = 0;
+            return true;
+        });
+
+        menuScroll = new ScrollView(this);
+        menuBox = new LinearLayout(this);
+        menuBox.setOrientation(LinearLayout.VERTICAL);
+        menuBox.setPadding(dp(16), dp(10), dp(16), dp(10));
+        menuBox.setBackgroundColor(0xCC000000);
+        menuScroll.addView(menuBox, new FrameLayout.LayoutParams(-1, -2));
+        root.addView(menuScroll, new FrameLayout.LayoutParams(dp(520), -1, Gravity.CENTER_HORIZONTAL));
+        layoutForScreen();
+
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        controls = new LinearLayout(this);
+        controls.setOrientation(LinearLayout.HORIZONTAL);
+        controls.setBackgroundColor(0xAA000000);
+        hs.addView(controls);
+        root.addView(hs, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        setContentView(root);
+
+        tts = new TextToSpeech(this, status -> {
+            ttsReady = status == TextToSpeech.SUCCESS;
+            if (ttsReady) { tts.setLanguage(Locale.getDefault()); tts.setSpeechRate((float) game.rate); }
+            say("See by Ear. A driving game you play with your ears. You have " + game.cash + " cash.");
+        });
+        showMenu("main");
+    }
+
+    void applyOrientation() {
+        switch (game.orientation) {
+            case "portrait": setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT); break;
+            case "auto": setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR); break;
+            default: setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        }
+    }
+
+    /** Sideways: the menu is a panel in the middle. Upright: it sits under the road picture. */
+    void layoutForScreen() {
+        if (menuScroll == null) return;
+        boolean tall = getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
+        FrameLayout.LayoutParams lp;
+        if (tall) {
+            int w = getResources().getDisplayMetrics().widthPixels, h = getResources().getDisplayMetrics().heightPixels;
+            int top = Math.min((int) (w * 1000f / 960f), h / 2);
+            lp = new FrameLayout.LayoutParams(-1, -1);
+            lp.topMargin = top;
+        } else {
+            lp = new FrameLayout.LayoutParams(dp(520), -1, Gravity.CENTER_HORIZONTAL);
+        }
+        menuScroll.setLayoutParams(lp);
+    }
+
+    @Override public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        layoutForScreen();
+        hideBars();
+    }
+
+    int dp(float v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
+
+    boolean talkBack() {
+        switch (game.speech) {
+            case "voice": return false;
+            case "talkback": return true;
+            default: return am != null && am.isEnabled() && am.isTouchExplorationEnabled();
+        }
+    }
+
+    // ------------------------------------------------------------ Game.Host
+    @Override public void say(String text) {
+        game.lastSaid = text;
+        if (talkBack()) {
+            root.announceForAccessibility(text);
+        } else if (ttsReady) {
+            tts.setSpeechRate((float) game.rate);
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "see-by-ear");
+        }
+    }
+
+    void stopSpeech() {
+        if (ttsReady) tts.stop();
+        if (am != null && am.isEnabled()) am.interrupt();
+    }
+
+    @Override public void pop(String text, int color) { view.pop(text, color); }
+    @Override public void crashFlash() { view.crashFlash(); }
+    @Override public void stateChanged() { runOnUiThread(this::refreshControls); }
+
+    // ------------------------------------------------------------ lifecycle
+    @Override protected void onResume() {
+        super.onResume();
+        hideBars();
+        synth.start();
+        view.startLoop();
+        Sensor s = sensors.getDefaultSensor(Sensor.TYPE_GRAVITY);
+        if (s == null) s = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        if (s != null) sensors.registerListener(this, s, SensorManager.SENSOR_DELAY_GAME);
+    }
+
+    @Override protected void onPause() {
+        game.pause(true);
+        sensors.unregisterListener(this);
+        view.stopLoop();
+        synth.stop();
+        if (ttsReady) tts.stop();
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        if (tts != null) tts.shutdown();
+        super.onDestroy();
+    }
+
+    @SuppressWarnings("deprecation")
+    void hideBars() {
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+    }
+
+    // ------------------------------------------------------------ steering
+    @SuppressWarnings("deprecation")
+    @Override public void onSensorChanged(SensorEvent e) {
+        float ax = e.values[0], ay = e.values[1], sx;
+        switch (getWindowManager().getDefaultDisplay().getRotation()) {
+            case Surface.ROTATION_90: sx = -ay; break;
+            case Surface.ROTATION_180: sx = -ax; break;
+            case Surface.ROTATION_270: sx = ay; break;
+            default: sx = ax;
+        }
+        // Tilting the right side down points "up" toward the left of the screen.
+        double raw = -sx / 4.2;
+        if (game.tilt.equals("reversed")) raw = -raw;
+        if (Math.abs(raw) < 0.08) raw = 0;
+        tiltSteer += (Game.clamp(raw, -1, 1) - tiltSteer) * 0.3;
+        updateSteer();
+        if (game.now < tiltTestUntil) {
+            String word = tiltSteer < -0.3 ? "Left" : (tiltSteer > 0.3 ? "Right" : "Straight");
+            if (!word.equals(lastTiltWord)) { lastTiltWord = word; say(word); }
+        }
+    }
+
+    @Override public void onAccuracyChanged(Sensor s, int a) { }
+
+    void updateSteer() {
+        double s = keySteer != 0 ? keySteer : (touchSteer != 0 ? touchSteer : tiltSteer);
+        game.steerIn = s;
+    }
+
+    // ------------------------------------------------------------ menus
+    Button button(String label, View.OnClickListener click) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
+        b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        b.setPadding(dp(14), dp(10), dp(14), dp(10));
+        b.setOnClickListener(v -> { synth.click(); click.onClick(v); });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, dp(3), 0, dp(3));
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    TextView heading(String s) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextColor(0xFFFFDC3C);
+        t.setPadding(0, dp(6), 0, dp(8));
+        t.setAccessibilityHeading(true);
+        return t;
+    }
+
+    TextView line(String s) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        t.setTextColor(Color.WHITE);
+        t.setPadding(dp(4), dp(8), dp(4), dp(8));
+        t.setFocusable(true);
+        return t;
+    }
+
+    String label(String[][] choices, String value) {
+        for (String[] c : choices) if (c[0].equals(value)) return c[1];
+        return choices[0][1];
+    }
+
+    String cycle(String[][] choices, String value) {
+        for (int i = 0; i < choices.length; i++) if (choices[i][0].equals(value)) return choices[(i + 1) % choices.length][0];
+        return choices[0][0];
+    }
+
+    String num(double v) { return Double.toString(v); }
+
+    void openMenu(String name) {
+        menuStack.add(menuName);
+        showMenu(name);
+    }
+
+    void back() {
+        if (!menuStack.isEmpty()) showMenu(menuStack.remove(menuStack.size() - 1));
+    }
+
+    void showMenu(String name) {
+        menuName = name;
+        armed = "";
+        menuBox.removeAllViews();
+        Game g = game;
+        TextView title;
+        switch (name) {
+            case "garage":
+                title = heading("Garage");
+                menuBox.addView(title);
+                for (String vid : g.owned) {
+                    Data.Vehicle v = Data.vehicle(vid);
+                    boolean now = vid.equals(g.vehicleId);
+                    menuBox.addView(button(v.name + (now ? ", driving now" : "") + ". " + v.desc, x -> {
+                        if (armed.equals(vid) && g.now < armedUntil) { say(g.chooseVehicle(vid)); showMenu("garage"); }
+                        else {
+                            g.previewEngine(v); view.shownVehicle = v; armed = vid; armedUntil = g.now + 6;
+                            say(v.name + ". Listen to the engine. Press again to drive it.");
+                        }
+                    }));
+                }
+                break;
+            case "shop": {
+                title = heading("Shop");
+                menuBox.addView(title);
+                menuBox.addView(line("You have " + g.cash + " cash. Press a vehicle once to hear it, and again to buy it."));
+                int count = 0;
+                for (Data.Vehicle v : Data.VEHICLES) {
+                    if (g.owned.contains(v.id)) continue;
+                    count++;
+                    menuBox.addView(button(v.name + ", " + v.price + " cash. " + v.desc, x -> {
+                        if (armed.equals(v.id) && g.now < armedUntil) { say(g.buyVehicle(v.id)); view.shownVehicle = null; showMenu("shop"); }
+                        else {
+                            g.previewEngine(v); view.shownVehicle = v; armed = v.id; armedUntil = g.now + 6;
+                            say(v.name + ", " + v.price + " cash. Listen to the engine. Press again to buy it.");
+                        }
+                    }));
+                }
+                if (count == 0) menuBox.addView(line("You own every vehicle!"));
+                break;
+            }
+            case "upgrades": {
+                title = heading("Upgrades for the " + g.vehicle().name);
+                menuBox.addView(title);
+                menuBox.addView(line("You have " + g.cash + " cash."));
+                int[] lv = g.levels(g.vehicleId);
+                for (int i = 0; i < Data.UPGRADES.length; i++) {
+                    final int idx = i;
+                    String cost = lv[i] < Data.MAX_LEVEL ? " Next level costs " + Data.UPGRADE_COST[lv[i]] + " cash." : " Fully upgraded.";
+                    menuBox.addView(button(Data.UPGRADES[i][1] + ", level " + lv[i] + " of " + Data.MAX_LEVEL + ". " + Data.UPGRADES[i][2] + cost,
+                        x -> { say(g.buyUpgrade(idx)); showMenu("upgrades"); }));
+                }
+                break;
+            }
+            case "achievements":
+                title = heading("Achievements");
+                menuBox.addView(title);
+                menuBox.addView(line(g.achievements.size() + " of " + Data.ACHIEVEMENTS.length + " unlocked. Each one gives 50 cash."));
+                for (String[] ach : Data.ACHIEVEMENTS)
+                    menuBox.addView(line((g.achievements.contains(ach[0]) ? "Unlocked: " : "Locked: ") + ach[1] + ". " + ach[2]));
+                break;
+            case "settings":
+                title = heading("Settings");
+                menuBox.addView(title);
+                settingButton("Edge of the road sound", Data.EDGE, () -> g.edge, v -> g.edge = v);
+                menuBox.addView(button("Try the edge sound", x -> { say("Left side, then right side."); synth.previewEdge(g.edge, 1.2); }));
+                settingButton("Guide ping from the middle of the road", Data.GUIDE, () -> g.guide, v -> g.guide = v);
+                settingButton("Speed control", Data.SPEED, () -> g.speed, v -> g.speed = v);
+                settingButton("Engine sound", Data.ENGINE_VOL, () -> num(g.engineVol), v -> g.engineVol = Double.parseDouble(v));
+                settingButton("Game volume", Data.VOLUME, () -> num(g.volume), v -> { g.volume = Double.parseDouble(v); synth.master = (float) g.volume; synth.tone(660, 0.2, 0.35); });
+                settingButton("Game speech", Data.SPEECH, () -> g.speech, v -> g.speech = v);
+                settingButton("Phone voice speed", Data.RATE, () -> num(g.rate), v -> g.rate = Double.parseDouble(v));
+                settingButton("Screen direction", Data.ORIENTATION, () -> g.orientation, v -> { g.orientation = v; applyOrientation(); });
+                settingButton("Tilt steering direction", Data.TILT, () -> g.tilt, v -> g.tilt = v);
+                menuBox.addView(button("Test tilt steering", x -> {
+                    tiltTestUntil = g.now + 8; lastTiltWord = "";
+                    say("Tilt the phone left and right. I will say left, right or straight for 8 seconds.");
+                }));
+                menuBox.addView(button("Back", x -> back()));
+                break;
+            case "help":
+                title = heading("How to play");
+                menuBox.addView(title);
+                for (String h : Data.HELP) menuBox.addView(line(h));
+                menuBox.addView(button("Back", x -> back()));
+                break;
+            default: {
+                title = heading("See by Ear");
+                menuBox.addView(title);
+                menuBox.addView(line("Cash: " + g.cash));
+                Data.Stage st = Data.STAGES[g.stageSetting];
+                menuBox.addView(button("Play stage " + (g.stageSetting + 1) + ", " + st.name + (g.passed.contains(g.stageSetting) ? ". Passed." : "."),
+                    x -> startStage(g.stageSetting)));
+                menuBox.addView(button("Choose stage: " + (g.stageSetting + 1) + ", " + st.name, x -> {
+                    g.stageSetting = (g.stageSetting + 1) % Data.STAGES.length; g.save(); showMenu("main");
+                    say("Stage " + (g.stageSetting + 1) + ", " + Data.STAGES[g.stageSetting].name);
+                    focusIndex(3);
+                }));
+                menuBox.addView(button("Difficulty: " + label(diffChoices(), g.difficulty), x -> {
+                    g.difficulty = cycle(diffChoices(), g.difficulty); g.save(); showMenu("main");
+                    say("Difficulty: " + label(diffChoices(), g.difficulty)); focusIndex(4);
+                }));
+                menuBox.addView(button("Garage. You are driving the " + g.vehicle().name + ".", x -> openMenu("garage")));
+                menuBox.addView(button("Shop. You have " + g.cash + " cash.", x -> openMenu("shop")));
+                menuBox.addView(button("Upgrades for the " + g.vehicle().name, x -> openMenu("upgrades")));
+                menuBox.addView(button("Achievements, " + g.achievements.size() + " of " + Data.ACHIEVEMENTS.length, x -> openMenu("achievements")));
+                menuBox.addView(button("Settings", x -> openMenu("settings")));
+                menuBox.addView(button("How to play", x -> openMenu("help")));
+                menuBox.addView(button("Quit", x -> finish()));
+            }
+        }
+        menuScroll.setVisibility(View.VISIBLE);
+        menuScroll.scrollTo(0, 0);
+        refreshControls();
+        if (!name.equals("main") || !menuStack.isEmpty()) {
+            title.post(() -> title.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null));
+            if (!talkBack()) say(title.getText().toString());
+        }
+    }
+
+    void focusIndex(int i) {
+        if (i < menuBox.getChildCount()) {
+            View v = menuBox.getChildAt(i);
+            v.post(() -> { v.requestFocus(); v.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null); });
+        }
+    }
+
+    String[][] diffChoices() {
+        String[][] d = new String[Data.DIFFICULTY.length][2];
+        for (int i = 0; i < d.length; i++) { d[i][0] = Data.DIFFICULTY[i].id; d[i][1] = Data.DIFFICULTY[i].label; }
+        return d;
+    }
+
+    interface Getter { String get(); }
+    interface Setter { void set(String v); }
+
+    void settingButton(String name, String[][] choices, Getter get, Setter set) {
+        final int index = menuBox.getChildCount();
+        menuBox.addView(button(name + ": " + label(choices, get.get()), x -> {
+            set.set(cycle(choices, get.get()));
+            game.save();
+            showMenu("settings");
+            say(name + ": " + label(choices, get.get()));
+            focusIndex(index);
+        }));
+    }
+
+    // ------------------------------------------------------------ playing
+    void startStage(int i) {
+        menuScroll.setVisibility(View.GONE);
+        view.shownVehicle = null;
+        game.setupStage(i);
+    }
+
+    void toMenu() {
+        game.toMenu();
+        menuStack.clear();
+        showMenu("main");
+        say("Main menu.");
+    }
+
+    void refreshControls() {
+        controls.removeAllViews();
+        Game g = game;
+        String st = g.state;
+        if (st.equals("menu")) { controls.setVisibility(View.GONE); return; }
+        controls.setVisibility(View.VISIBLE);
+        if (st.equals("result")) {
+            if (g.resultOk && g.stageI < Data.STAGES.length - 1) controls.addView(control("Next stage", x -> startStage(g.stageI + 1)));
+            controls.addView(control("Play again", x -> startStage(g.stageI)));
+            controls.addView(control("Menu", x -> toMenu()));
+            return;
+        }
+        boolean bike = g.isBike();
+        controls.addView(control(g.g.inCar ? (bike ? "Get off" : "Get out") : (bike ? "Get on" : "Get in"), x -> g.toggleInOut()));
+        controls.addView(control(g.g.engineOn ? "Engine off" : "Engine on", x -> g.toggleEngine()));
+        if (st.equals("ready")) controls.addView(control("Start race", x -> g.startRace()));
+        if (st.equals("driving") || st.equals("countdown")) {
+            if (g.speed.equals("manual")) controls.addView(holdControl("Go", true));
+            controls.addView(holdControl("Brake", false));
+        }
+        controls.addView(control("Status", x -> say(st.equals("ready") ? g.stage.goal : g.status())));
+        if (st.equals("driving") || st.equals("paused")) controls.addView(control(st.equals("paused") ? "Keep driving" : "Pause", x -> g.pause(st.equals("driving"))));
+        controls.addView(control("Menu", x -> toMenu()));
+    }
+
+    Button control(String label, View.OnClickListener click) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        b.setMinWidth(dp(110));
+        b.setOnClickListener(click);
+        return b;
+    }
+
+    /** Held down to brake or go. With TalkBack, each double tap turns it on or off. */
+    Button holdControl(String label, boolean go) {
+        Button b = control(label, x -> {
+            if (!talkBack()) return;
+            boolean on = go ? !game.goHeld : !game.brakeHeld;
+            if (go) game.goHeld = on; else game.brakeHeld = on;
+            say(on ? (go ? "Going." : "Braking.") : (go ? "Go released." : "Brake released."));
+        });
+        b.setOnTouchListener((v, e) -> {
+            if (talkBack()) return false;
+            int act = e.getActionMasked();
+            boolean down = act == MotionEvent.ACTION_DOWN, up = act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL;
+            if (down || up) { if (go) game.goHeld = down; else game.brakeHeld = down; }
+            return false;
+        });
+        return b;
+    }
+
+    // ------------------------------------------------------------ keyboard
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        int k = e.getKeyCode();
+        boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+        if (k == KeyEvent.KEYCODE_CTRL_LEFT || k == KeyEvent.KEYCODE_CTRL_RIGHT) { if (down) stopSpeech(); return true; }
+        if (k == KeyEvent.KEYCODE_TAB && down && e.getRepeatCount() == 0) { say(game.lastSaid); return true; }
+        String st = game.state;
+        if (!st.equals("menu")) {
+            switch (k) {
+                case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_A: keyLeft = down; keySteer = (keyRight ? 1 : 0) - (keyLeft ? 1 : 0); updateSteer(); return true;
+                case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_D: keyRight = down; keySteer = (keyRight ? 1 : 0) - (keyLeft ? 1 : 0); updateSteer(); return true;
+                case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_W: game.goHeld = down; return true;
+                case KeyEvent.KEYCODE_DPAD_DOWN: game.brakeHeld = down; return true;
+                default: break;
+            }
+            if (!down || e.getRepeatCount() > 0) return super.dispatchKeyEvent(e);
+            switch (k) {
+                case KeyEvent.KEYCODE_E: game.toggleInOut(); return true;
+                case KeyEvent.KEYCODE_I: game.toggleEngine(); return true;
+                case KeyEvent.KEYCODE_S: say(st.equals("ready") ? game.stage.goal : game.status()); return true;
+                case KeyEvent.KEYCODE_O: say(game.stage.goal); return true;
+                case KeyEvent.KEYCODE_H: say("E gets in or out. I starts or stops the engine. Arrows steer. Down brakes. S status. P pauses. Control stops speech. Tab repeats. Escape goes back to the menu."); return true;
+                case KeyEvent.KEYCODE_P: case KeyEvent.KEYCODE_SPACE: game.pause(st.equals("driving")); return true;
+                case KeyEvent.KEYCODE_R: if (st.equals("result")) startStage(game.stageI); return true;
+                case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER:
+                    if (st.equals("ready")) game.startRace();
+                    else if (st.equals("result")) startStage(game.resultOk && game.stageI < Data.STAGES.length - 1 ? game.stageI + 1 : game.stageI);
+                    return true;
+                case KeyEvent.KEYCODE_ESCAPE: toMenu(); return true;
+                default: break;
+            }
+        } else if (k == KeyEvent.KEYCODE_ESCAPE && down) {
+            onBackPressed();
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {
+        if (!game.state.equals("menu")) { toMenu(); return; }
+        if (!menuStack.isEmpty()) { back(); return; }
+        long t = System.currentTimeMillis();
+        if (t - backAt < 3000) { finish(); return; }
+        backAt = t;
+        say("Press back again to quit.");
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) hideBars();
+        else game.pause(true);
+    }
+}

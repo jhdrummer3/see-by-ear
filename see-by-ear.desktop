@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=See by Ear
+GenericName=Audio Driving Game
+Comment=A driving game you play with your ears
+Exec=see-by-ear
+Icon=applications-games
+Terminal=false
+Categories=Game;ActionGame;
+Keywords=audio game;accessible;driving;car;road;blind;
