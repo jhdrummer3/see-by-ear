@@ -23,7 +23,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 APP = "See by Ear"
-VERSION = "3.5.0"
+VERSION = "3.6.0"
 SR = 48000
 CHUNK = 2048
 TWO_PI = 2 * math.pi
@@ -203,19 +203,21 @@ CHOICES = {
     "targets": [("on", "On"), ("off", "Off")],
     "nitrous_road": [("on", "On"), ("off", "Off")],
     "aim_help": [("on", "On, the hum goes higher when you are lined up"), ("off", "Off")],
+    "touch_steer": [("joystick", "Joystick: put a finger anywhere, slide left or right to steer, down to brake"),
+                    ("sides", "Hold the left or right side of the screen")],
     "quick_start": [("off", "Off, get in and start the engine yourself"),
                     ("on", "On, you start in your vehicle with the engine running")],
 }
 SETTING_NAMES = {
     "difficulty": "Difficulty", "edge": "Edge of the road sound", "guide": "Guide ping from the middle of the road",
     "speed": "Speed control", "engine_vol": "Engine sound", "volume": "Game volume", "rate": "Speech speed", "voice": "Game voice",
-    "device": "Playing on", "ask_device": "Ask phone or computer at launch",
+    "device": "Playing on", "ask_device": "Ask phone or computer at launch", "touch_steer": "Touch steering",
     "echo": "Room echo", "bombs": "Bombs on the road", "targets": "Targets on the road",
     "nitrous_road": "Nitrous bottles on the road", "aim_help": "Aim help", "quick_start": "Quick start",
 }
 DEFAULTS = dict(stage=0, edge="rumble", guide="soft", speed="auto", difficulty="easy", voice="reader",
                 engine_vol=1.0, volume=0.7, rate="reader", echo="on", bombs="on", targets="on", nitrous_road="on",
-                aim_help="on", quick_start="off", device="computer", ask_device="on", seated="on")
+                aim_help="on", quick_start="off", device="computer", ask_device="on", seated="on", touch_steer="joystick")
 PROGRESS = dict(cash=0, owned=["hatch"], vehicle="hatch", upgrades={}, achievements=[], passed=[],
                 total_coins=0, powerups=0, puppies=0, targets=0, bombs_shot=0, nitros=0, top_kmh=0,
                 distance=0.0, trials={}, range_best=0)
@@ -249,6 +251,8 @@ HELP_LINES = [
     "Achievements are special goals. Each one gives 50 cash.",
     "While driving: F shoots. N fires nitrous. S tells your speed, where you are and how far to go. O tells the goal. P or Space pauses. H tells the keys. Escape goes back to the menu.",
     "In menus: Up and Down move, Left and Right change a setting, Enter chooses, Escape goes back.",
+    "Game controllers work: the left stick or D-pad steers, the right trigger speeds up and the left trigger brakes. A starts the race and shoots, B fires nitrous, X tells your status, Y repeats the last thing said, Start pauses and Back goes to the menu. In menus the D-pad moves, A chooses and B goes back.",
+    "In Phone mode, buttons along the bottom of the screen get in and out, start and stop the engine, start the race, brake, shoot, fire nitrous, give the status, pause and go to the menu. Touch steering is a joystick: put a finger anywhere, slide left or right to steer and down to brake. A tap with two fingers shoots. You can switch to holding the left or right side of the screen in Settings.",
     "Phone or computer: the game asks when it starts, and you can change it in Settings under Playing on. On a phone, or a touch screen, you start in your vehicle with the engine running. Hold the left or right side of the screen to steer. Tap to start the race and to shoot. In menus, tap an item once to hear it and again to choose it. Before or after a race, hold your finger still for a second to go back to the menu. Press I to stop or start the engine; when it is off, a tap starts it again.",
     "Difficulty is on the main menu: Easy, Medium or Hard. It starts on Easy. Hard pays the most cash.",
     "In Settings you can turn the room echo, bombs, targets, nitrous bottles on the road and aim help on or off.",
@@ -1928,6 +1932,7 @@ class View:
         if st == "paused":
             self.text(s, "Paused", self.f_huge, (255, 255, 255), (VW // 2, VH // 2 - 40), center=True)
 
+        self.touch_bar(s)
         self.speech_bar(s)
         self.present()
 
@@ -2049,6 +2054,28 @@ class View:
         if len(m.items) > show:
             self.text(s, f"{m.i + 1} of {len(m.items)}", self.f_small, (200, 200, 200), (box.right - 110, box.bottom - 28))
 
+    def touch_bar(self, s):
+        """Buttons along the bottom in Phone mode, and the joystick under your finger."""
+        g = self.game
+        self.button_rects = []
+        buttons = g.touch_buttons()
+        t = g.touch
+        if t and g.phone() and g.state != "menu" and g.settings["touch_steer"] == "joystick":
+            kx = t["x0"] + clamp(t["x"] - t["x0"], -70, 70)
+            ky = t["y0"] + clamp(t["y"] - t["y0"], -70, 70)
+            pygame.draw.circle(s, (255, 255, 255), (int(t["x0"]), int(t["y0"])), 70, 3)
+            pygame.draw.circle(s, YELLOW, (int(kx), int(ky)), 28)
+        if not buttons:
+            return
+        w = VW / len(buttons)
+        for i, (label, what) in enumerate(buttons):
+            r = pygame.Rect(int(i * w) + 3, VH - 58, int(w) - 6, 54)
+            pressed = g.button_hold in ("brake",) and what == "brake"
+            self.panel(s, r, 230 if pressed else 170)
+            font = self.f_small if self.f_small.size(label)[0] < r.w - 8 else pygame.font.Font(None, 22)
+            self.text(s, label, font, YELLOW if pressed else (255, 255, 255), r.center, center=True)
+            self.button_rects.append((r, label, what))
+
     def speech_bar(self, s):
         msg = self.game.speech.last
         g = self.game
@@ -2056,7 +2083,8 @@ class View:
             return
         lines = self.wrap(msg, self.f_small, VW - 40)[-3:]
         h = 14 + 28 * len(lines)
-        box = pygame.Rect(0, VH - h, VW, h)
+        bottom = VH - 62 if g.touch_buttons() else VH
+        box = pygame.Rect(0, bottom - h, VW, h)
         self.panel(s, box, 190)
         y = box.y + 8
         for line in lines:
@@ -2126,6 +2154,19 @@ class Game:
         if self.settings["ask_device"] == "on":
             self.menus.append(Menu("Where are you playing?", self.launch_items))
         self.touch = None
+        self.fingers = set()
+        self.pad = dict(x=0.0, gas=False, brake=False, hat=0, hatv=0)
+        self.pads = {}
+        self.button_hold = None
+        try:
+            from pygame._sdl2 import controller
+            controller.init()
+            self.controller = controller
+            for i in range(controller.get_count()):
+                self.pads[i] = controller.Controller(i)
+        except Exception as e:  # no game controller support: keyboard and touch still work
+            print("Game controllers are not available:", e, file=sys.stderr)
+            self.controller = None
 
     # --- helpers
     def say(self, text):
@@ -2301,7 +2342,7 @@ class Game:
 
     def settings_items(self):
         items = []
-        for key in ("device", "ask_device", "voice", "rate", "edge", "guide", "speed", "engine_vol", "volume", "echo",
+        for key in ("device", "ask_device", "touch_steer", "voice", "rate", "edge", "guide", "speed", "engine_vol", "volume", "echo",
                     "quick_start",
                     "bombs", "targets", "nitrous_road", "aim_help"):
             ch = (lambda step, key=key: self.change_setting(key, step))
@@ -2686,13 +2727,145 @@ class Game:
 
     def held(self):
         k = pygame.key.get_pressed()
-        keys = dict(left=k[pygame.K_LEFT] or k[pygame.K_a], right=k[pygame.K_RIGHT] or k[pygame.K_d],
-                    up=k[pygame.K_UP] or k[pygame.K_w], down=k[pygame.K_DOWN])
+        pad = self.pad
+        keys = dict(left=k[pygame.K_LEFT] or k[pygame.K_a] or pad["hat"] < 0,
+                    right=k[pygame.K_RIGHT] or k[pygame.K_d] or pad["hat"] > 0,
+                    up=k[pygame.K_UP] or k[pygame.K_w] or pad["gas"],
+                    down=k[pygame.K_DOWN] or pad["brake"] or pad["hatv"] > 0 or self.button_hold == "brake",
+                    axis=None)
+        if pad["x"]:
+            keys["axis"] = pad["x"]
         t = self.touch
-        if t and self.phone() and (self.now - t["t0"] > 0.12 or t["moved"]):
-            keys["left"] = keys["left"] or t["x"] < VW / 2
-            keys["right"] = keys["right"] or t["x"] >= VW / 2
+        if t and self.phone() and self.state != "menu":
+            if self.settings["touch_steer"] == "joystick":
+                dx, dy = (t["x"] - t["x0"]) / 70, (t["y"] - t["y0"]) / 70
+                if keys["axis"] is None and abs(dx) > 0.12:
+                    keys["axis"] = math.copysign(min(1.0, (abs(dx) - 0.12) / 0.88), dx)
+                keys["down"] = keys["down"] or dy > 0.5
+                if self.settings["speed"] == "manual":
+                    keys["up"] = keys["up"] or dy < -0.5
+            elif self.now - t["t0"] > 0.12 or t["moved"]:
+                keys["left"] = keys["left"] or t["x"] < VW / 2
+                keys["right"] = keys["right"] or t["x"] >= VW / 2
         return keys
+
+    @staticmethod
+    def steer_of(keys):
+        """-1 to 1: keys win, then a stick or the touch joystick."""
+        d = (1 if keys["right"] else 0) - (1 if keys["left"] else 0)
+        if d == 0 and keys.get("axis") is not None:
+            return keys["axis"]
+        return d
+
+    # --- buttons on the screen, for touch screens
+    def touch_buttons(self):
+        """The buttons along the bottom in Phone mode: (label, what it does)."""
+        s = self.state
+        if not self.phone() or s == "menu":
+            return []
+        if s == "range":
+            r = self.rng
+            return ([("Play again", self.setup_range)] if r["done"] else
+                    [("Fire" if r["started"] else "Begin", self.range_fire)]) + \
+                [("Status", lambda: self.range_key(pygame.K_s)), ("Menu", lambda: self.to_menu("Main menu."))]
+        if s == "result":
+            out = []
+            if not self.trial and self.result_ok and self.stage_i < len(STAGES) - 1:
+                out.append(("Next stage", lambda: self.setup_stage(self.stage_i + 1)))
+            return out + [("Play again", lambda: self.setup_stage(self.stage_i, self.trial)),
+                          ("Menu", lambda: self.to_menu("Main menu."))]
+        g, bike = self.g, self.is_bike()
+        out = [(("Get off" if bike else "Get out") if g["in_car"] else ("Get on" if bike else "Get in"), self.toggle_in_out),
+               ("Engine off" if g["engine_on"] else "Engine on", self.toggle_engine)]
+        if s == "ready":
+            out.append(("Start race", self.action))
+        if s in ("driving", "countdown"):
+            out += [("Brake", "brake"), ("Fire", self.fire), ("Nitrous", self.fire_nitrous)]
+        out.append(("Status", lambda: self.say(self.stage["goal"]) if s == "ready" else self.status()))
+        if s in ("driving", "paused"):
+            out.append(("Keep driving" if s == "paused" else "Pause", lambda: self.pause(s == "driving")))
+        out.append(("Menu", lambda: self.to_menu("Main menu.")))
+        return out
+
+    def button_at(self, x, y):
+        for rect, label, what in getattr(self.view, "button_rects", []):
+            if rect.collidepoint(x, y):
+                return label, what
+        return None
+
+    # --- game controllers
+    def pad_event(self, ev):
+        c = self.controller
+        if c is None:
+            return
+        if ev.type == pygame.CONTROLLERDEVICEADDED:
+            try:
+                self.pads[ev.device_index] = c.Controller(ev.device_index)
+                self.say("Game controller connected.")
+            except Exception:
+                pass
+            return
+        if ev.type == pygame.CONTROLLERDEVICEREMOVED:
+            self.pad.update(x=0.0, gas=False, brake=False, hat=0, hatv=0)
+            self.say("Game controller disconnected.")
+            return
+        if ev.type == pygame.CONTROLLERAXISMOTION:
+            v = ev.value / 32767
+            if ev.axis == pygame.CONTROLLER_AXIS_LEFTX:
+                a = abs(v)
+                self.pad["x"] = 0.0 if a < 0.15 else math.copysign(min(1.0, (a - 0.15) / 0.85), v)
+            elif ev.axis == pygame.CONTROLLER_AXIS_TRIGGERRIGHT:
+                self.pad["gas"] = v > 0.3
+            elif ev.axis == pygame.CONTROLLER_AXIS_TRIGGERLEFT:
+                self.pad["brake"] = v > 0.3
+            return
+        down = ev.type == pygame.CONTROLLERBUTTONDOWN
+        b = ev.button
+        dpad = {pygame.CONTROLLER_BUTTON_DPAD_LEFT: ("hat", -1, pygame.K_LEFT),
+                pygame.CONTROLLER_BUTTON_DPAD_RIGHT: ("hat", 1, pygame.K_RIGHT),
+                pygame.CONTROLLER_BUTTON_DPAD_UP: ("hatv", -1, pygame.K_UP),
+                pygame.CONTROLLER_BUTTON_DPAD_DOWN: ("hatv", 1, pygame.K_DOWN)}
+        if b in dpad:
+            field, val, key = dpad[b]
+            if self.state == "menu":
+                if down:
+                    self.menu_key(key)
+            else:
+                self.pad[field] = val if down else 0
+            return
+        if not down:
+            return
+        s = self.state
+        if b == pygame.CONTROLLER_BUTTON_A:
+            self.menu_key(pygame.K_RETURN) if s == "menu" else self.action()
+        elif b == pygame.CONTROLLER_BUTTON_B:
+            if s == "menu":
+                self.menu_key(pygame.K_ESCAPE)
+            elif s == "driving":
+                self.fire_nitrous()
+            elif s != "paused":
+                self.to_menu("Main menu.")
+        elif b == pygame.CONTROLLER_BUTTON_X:
+            if s == "range":
+                self.range_key(pygame.K_s)
+            elif s != "menu":
+                self.say(self.stage["goal"]) if s == "ready" else self.status()
+        elif b == pygame.CONTROLLER_BUTTON_Y:
+            self.speech.say(self.speech.last)
+        elif b == pygame.CONTROLLER_BUTTON_START:
+            if s in ("driving", "paused"):
+                self.pause(s == "driving")
+        elif b == pygame.CONTROLLER_BUTTON_BACK:
+            if s != "menu":
+                self.to_menu("Main menu.")
+        elif b == pygame.CONTROLLER_BUTTON_RIGHTSHOULDER:
+            if s == "driving":
+                self.fire()
+            elif s == "range":
+                self.range_fire()
+        elif b == pygame.CONTROLLER_BUTTON_LEFTSHOULDER:
+            if s == "driving":
+                self.fire_nitrous()
 
     # --- touch and mouse
     def pointer(self, kind, pos):
@@ -2700,7 +2873,21 @@ class Game:
         and hold still for a second before or after a race to go back to the menu."""
         x, y = self.view.to_view(pos)
         if kind == "down":
+            hit = self.button_at(x, y)
+            if hit:
+                if hit[1] == "brake":
+                    self.button_hold = "brake"
+                else:
+                    self.button_hold = hit
+                return
             self.touch = dict(x=x, y=y, x0=x, y0=y, t0=self.now, moved=False)
+            return
+        if self.button_hold:
+            if kind == "up":
+                held, self.button_hold = self.button_hold, None
+                if held != "brake" and self.button_at(x, y) == held:
+                    self.audio.click()
+                    held[1]()
             return
         t = self.touch
         if not t:
@@ -2945,7 +3132,7 @@ class Game:
 
         # steering and curves
         sf = min(1.0, car["speed"] / top)
-        steer = ((1 if keys["right"] else 0) - (1 if keys["left"] else 0)) if g["in_car"] else 0
+        steer = self.steer_of(keys) if g["in_car"] else 0
         self.steer_vis = steer
         self.braking = bool(keys["down"] and g["in_car"])
         car["x"] += steer * dt * (0.35 + 0.65 * sf) * cs["steer"]
@@ -3423,7 +3610,7 @@ class Game:
             return
         keys = keys if keys is not None else self.held()
         r["time"] += dt
-        turn = (1 if keys["right"] else 0) - (1 if keys["left"] else 0)
+        turn = self.steer_of(keys)
         r["aim"] = clamp(r["aim"] + turn * dt * 1.1, -1, 1)
         if not r["s10"] and RANGE_SECS - r["time"] < 10:
             r["s10"] = True
@@ -3694,6 +3881,17 @@ class Game:
                     self.pointer("move", ev.pos)
                 elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
                     self.pointer("up", ev.pos)
+                elif ev.type == pygame.FINGERDOWN:
+                    self.fingers.add(ev.finger_id)
+                    if len(self.fingers) == 2 and self.state in ("driving", "range"):
+                        self.touch = None   # a tap with two fingers shoots
+                        self.fire() if self.state == "driving" else self.range_fire()
+                elif ev.type == pygame.FINGERUP:
+                    self.fingers.discard(ev.finger_id)
+                elif ev.type in (getattr(pygame, "CONTROLLERDEVICEADDED", -1), getattr(pygame, "CONTROLLERDEVICEREMOVED", -1),
+                                 getattr(pygame, "CONTROLLERAXISMOTION", -1), getattr(pygame, "CONTROLLERBUTTONDOWN", -1),
+                                 getattr(pygame, "CONTROLLERBUTTONUP", -1)):
+                    self.pad_event(ev)
                 elif ev.type == pygame.WINDOWFOCUSLOST:
                     self.pause(True)
             self.step(dt)
