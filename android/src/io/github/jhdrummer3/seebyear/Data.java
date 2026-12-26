@@ -174,12 +174,24 @@ final class Data {
     static final String[][] ORIENTATION = {{"landscape", "Landscape, held sideways"},
         {"portrait", "Portrait, held upright"}, {"auto", "Turns with the phone"}};
     static final String[][] TILT = {{"normal", "Normal"}, {"reversed", "Reversed"}};
+    static final String[][] STEER = {
+        {"tilt_touch", "Tilt the phone, or hold the left or right side of the screen when TalkBack is off"},
+        {"touch", "Touch screen: the left half of the screen steers left, the right half steers right"},
+        {"tilt", "Tilt the phone only"}};
+    static final String[][] ONOFF = {{"on", "On"}, {"off", "Off"}};
+    static final String[][] ECHO = {{"on", "On, crashes, shots and doors echo as if outdoors"}, {"off", "Off, every sound dry"}};
+    static final String[][] AIM_HELP = {{"on", "On, the hum goes higher when you are lined up"}, {"off", "Off"}};
+    static final String[][] QUICK = {{"off", "Off, get in and start the engine yourself"},
+        {"on", "On, you start in your vehicle with the engine running"}};
     static final String[][] RATE = {{"1.0", "Normal"}, {"1.4", "Fast"}, {"1.8", "Very fast"}, {"0.8", "Slow"}};
 
     static final String[] HELP = {
         "See by Ear is a driving game you play with your ears. Headphones work best, because sounds come from the left or the right.",
         "Tilt the phone left or right to steer, like a steering wheel. You can hold it sideways or upright: change Screen direction in Settings.",
-        "Each stage starts with you standing next to your vehicle. Press Get in, then Engine, then Start race.",
+        "Each stage starts with you standing next to your vehicle. Press Get in, then Engine, then Start race. Turn on Quick start in Settings to start in your vehicle with the engine running, so you only press Start race.",
+        "Touch screen steering: choose it in Settings, under Steering. Two big buttons cover the screen: the left half steers left and the right half steers right. Hold one down to steer. With TalkBack, touch the side you want and double tap, or keep your finger on it and tap with a second finger. Each tap steers a little.",
+        "Touch gestures when TalkBack is off: swipe up does the next step, like get in, start the engine, start the race, then fire nitrous. Tap with two fingers to shoot.",
+        "In Settings you can turn the room echo, bombs, targets, nitrous bottles on the road and aim help on or off.",
         "You can press Engine at any time to turn the engine off or on. With the engine off you slow down and stop. Press Get out when you are stopped.",
         "Brake slows you down. With TalkBack on, double tap Brake to hold it, and again to let go.",
         "If you drift toward the edge of the road, you hear the edge sound on that side. Steer away from it.",

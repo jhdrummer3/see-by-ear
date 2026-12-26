@@ -117,6 +117,10 @@ anywhere in the game.
 - Shooting range: Left and Right aim, F, Space or Enter shoot, S score.
 - Anywhere: Control stops speech, Tab repeats the last thing said.
 
+Settings also let you turn on or off the room echo, bombs, targets,
+nitrous bottles on the road, aim help (the higher hum when you are lined
+up) and Quick start.
+
 Settings are saved in ~/.config/see-by-ear/settings.json and your cash,
 vehicles and achievements in ~/.local/share/see-by-ear/progress.json.
 
@@ -129,7 +133,16 @@ with the road picture at the top and the menus and buttons below), or
 turning with the phone.
 Buttons along the bottom get in and out, start and stop the engine, start
 the race, brake, fire, use nitrous, give the status and pause. In the
-shooting range, tilt the phone to aim and press Fire. Menus are normal Android
+shooting range, tilt the phone to aim and press Fire.
+
+Touch screen: in Settings, set Steering to Touch screen. Two big buttons
+then cover the road picture: the left half steers left and the right half
+steers right. Hold one to steer. With TalkBack, touch the side you want and
+double tap, or keep your finger on it and tap with a second finger; each
+tap steers a little. Turn on Quick start in Settings to begin each stage
+already in your vehicle with the engine running, so you only press Start
+race. With TalkBack off, swipe up for the next step (get in, start the
+engine, start the race, then nitrous) and tap with two fingers to shoot. Menus are normal Android
 buttons that TalkBack reads, and while TalkBack is on the game speaks
 through it; otherwise it uses the phone's voice. A Bluetooth or USB
 keyboard works with the same keys as the computer version.

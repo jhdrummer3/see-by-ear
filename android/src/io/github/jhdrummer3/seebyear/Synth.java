@@ -30,6 +30,8 @@ final class Synth implements Runnable {
     final Reverb reverb = new Reverb();
     /** Sounds made while this is set get no echo: steering cues, clicks and the power up sounds. */
     boolean dry;
+    /** The room echo setting. */
+    volatile boolean echo = true;
     static final float WET = 0.32f;
     final GrainVoice rumble, gravel, offroad;
     final ToneLoop edgeTone;
@@ -527,6 +529,7 @@ final class Synth implements Runnable {
             if (s.start + s.l.length <= now + n) shots.remove(k);
         }
         clock = now + n;
+        if (!echo) java.util.Arrays.fill(wet, 0f);
         reverb.process(wet, L, R, n);
         float m = master;
         for (int i = 0; i < n; i++) {

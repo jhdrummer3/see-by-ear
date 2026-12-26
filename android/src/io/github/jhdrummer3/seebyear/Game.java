@@ -32,7 +32,7 @@ final class Game {
 
     // settings
     int stageSetting;
-    String difficulty, edge, guide, speed, speech, tilt, orientation;
+    String difficulty, edge, guide, speed, speech, tilt, orientation, steer, echo, bombsOpt, targetsOpt, nitrousRoad, aimHelp, quickStart;
     double engineVol, volume, rate;
 
     // progress
@@ -104,6 +104,7 @@ final class Game {
         this.prefs = prefs;
         load();
         a.master = (float) volume;
+        a.echo = echo.equals("on");
         a.engine.configure(vehicle());
     }
 
@@ -117,6 +118,13 @@ final class Game {
         speed = p.getString("speed", "auto");
         speech = p.getString("speech", "auto");
         tilt = p.getString("tilt", "normal");
+        steer = p.getString("steer", "tilt_touch");
+        echo = p.getString("echo", "on");
+        bombsOpt = p.getString("bombs", "on");
+        targetsOpt = p.getString("targets", "on");
+        nitrousRoad = p.getString("nitrous_road", "on");
+        aimHelp = p.getString("aim_help", "on");
+        quickStart = p.getString("quick_start", "off");
         orientation = p.getString("orientation", "landscape");
         engineVol = Double.parseDouble(p.getString("engine_vol", "1.0"));
         volume = Double.parseDouble(p.getString("volume", "0.7"));
@@ -175,6 +183,8 @@ final class Game {
         prefs.edit()
             .putInt("stage", stageSetting).putString("difficulty", difficulty).putString("edge", edge)
             .putString("guide", guide).putString("speed", speed).putString("speech", speech).putString("tilt", tilt).putString("orientation", orientation)
+            .putString("steer", steer).putString("echo", echo).putString("bombs", bombsOpt).putString("targets", targetsOpt)
+            .putString("nitrous_road", nitrousRoad).putString("aim_help", aimHelp).putString("quick_start", quickStart)
             .putString("engine_vol", Double.toString(engineVol)).putString("volume", Double.toString(volume))
             .putString("rate", Double.toString(rate))
             .putInt("cash", cash).putInt("total_coins", totalCoins).putInt("powerups", powerupsTotal)
@@ -379,15 +389,21 @@ final class Game {
         g.bottles = lv[4];
         state = "ready";
         String nitro = g.bottles > 0 ? " You have " + g.bottles + " nitrous " + (g.bottles == 1 ? "bottle" : "bottles") + ". Press Nitrous to fire one." : "";
+        String where;
+        if (quickStart.equals("on")) {
+            g.inCar = true; g.engineOn = true; g.engLevel = 1;
+            where = " You are " + (isBike() ? "on" : "in") + " your " + v.name + " with the engine running. Press Start race.";
+        } else where = " You are standing next to your " + v.name + ". Press Get in.";
         if (trial) {
             double[] mt = medalTimes(i);
             say("Time trial, stage " + (i + 1) + ", " + stage.name + ". Reach the finish as fast as you can. Gold is "
-                + Math.round(mt[0]) + " seconds, silver " + Math.round(mt[1]) + ", bronze " + Math.round(mt[2]) + "." + nitro
-                + " You are standing next to your " + v.name + ". Press Get in.");
+                + Math.round(mt[0]) + " seconds, silver " + Math.round(mt[1]) + ", bronze " + Math.round(mt[2]) + "." + nitro + where);
         } else {
             String limit = timeLimit > 0 ? " You have " + Math.round(timeLimit) + " seconds." : "";
-            say("Stage " + (i + 1) + ", " + stage.name + ". " + stage.goal + limit + nitro + " You are standing next to your "
-                + v.name + ". Press Get in.");
+            String off = "";
+            if (stage.bombs > 0 && bombsOpt.equals("off")) off += " Bombs are off in Settings.";
+            if (stage.targets > 0 && targetsOpt.equals("off")) off += " Targets are off in Settings, so you don't need to hit any.";
+            say("Stage " + (i + 1) + ", " + stage.name + ". " + stage.goal + off + limit + nitro + where);
         }
         host.stateChanged();
     }
@@ -419,8 +435,9 @@ final class Game {
         for (int i = 0; i < stage.cones; i++) types.add("cone");
         for (int i = 0; i < diff.powerups; i++) types.add("power");
         for (int i = 0; i < Data.PUPPIES[stageI]; i++) types.add("puppy");
-        for (int i = 0; i < stage.bombs; i++) types.add("bomb");
-        for (int i = 0; i < stage.targets; i++) types.add("target");
+        if (bombsOpt.equals("on")) for (int i = 0; i < stage.bombs; i++) types.add("bomb");
+        if (targetsOpt.equals("on")) for (int i = 0; i < stage.targets; i++) types.add("target");
+        int kinds = nitrousRoad.equals("on") ? Data.POWER_IDS.length : Data.POWER_IDS.length - 1;   // nitrous is last
         Collections.shuffle(types, rnd);
         double spacing = (stage.len - 220.0) / Math.max(1, types.size());
         double[] lanes = {-0.4, 0, 0.4}, targetLanes = {-0.6, -0.3, 0, 0.3, 0.6};
@@ -429,7 +446,7 @@ final class Game {
             o.type = types.get(i);
             o.z = 160 + i * spacing + rnd.nextDouble() * spacing * 0.4;
             o.x = o.type.equals("target") ? targetLanes[rnd.nextInt(5)] : lanes[rnd.nextInt(3)];
-            o.kind = Data.POWER_IDS[rnd.nextInt(Data.POWER_IDS.length)];
+            o.kind = Data.POWER_IDS[rnd.nextInt(kinds)];
             o.side = rnd.nextBoolean() ? 1 : -1;
             o.colour = PUPPY_COLOURS[rnd.nextInt(PUPPY_COLOURS.length)];
             objects.add(o);
@@ -676,7 +693,7 @@ final class Game {
                 if (dist < -3) ob.done = true;
                 else if (dist < 90 && now > ob.next) {
                     double d = Math.max(0, dist), vol = Math.pow(1 - d / 90, 1.5);
-                    a.targetAhead(0.05 + vol * 0.3, clamp((ob.x - carX) * 1.4, -1, 1), linedUp(ob));
+                    a.targetAhead(0.05 + vol * 0.3, clamp((ob.x - carX) * 1.4, -1, 1), linedUp(ob) && aimHelp.equals("on"));
                     ob.next = now + 0.3 + 0.4 * d / 90;
                 }
                 continue;
@@ -819,6 +836,18 @@ final class Game {
     }
 
     // ------------------------------------------------------------ shooting, bombs and nitrous
+    int needTargets() { return targetsOpt.equals("on") && !trial ? stage.needTargets : 0; }
+
+    /** One button for everything before the race: get in, start the engine, start the race, then nitrous. */
+    void nextStep() {
+        if (state.equals("range")) { rangeFire(); return; }
+        if (state.equals("driving")) { fireNitrous(); return; }
+        if (!state.equals("ready")) return;
+        if (!g.inCar) toggleInOut();
+        else if (!g.engineOn) { if (g.crankUntil == 0) toggleEngine(); }
+        else startRace();
+    }
+
     double aimWidth() { return 0.15 + 0.5 * diff.width; }
     boolean linedUp(Obj ob) { return Math.abs(ob.x - carX) < aimWidth(); }
 
@@ -843,7 +872,7 @@ final class Game {
             g.targets++;
             a.targetHit(pan);
             host.pop("+" + Data.TARGET_CASH, YELLOW);
-            say("Hit! " + g.targets + (stage.needTargets > 0 && !trial ? " of " + stage.needTargets + "." : "."));
+            say("Hit! " + g.targets + (needTargets() > 0 ? " of " + needTargets() + "." : "."));
         } else {
             g.bombsShot++;
             a.explosion(0.35 + 0.4 * (1 - bestD / Data.SHOT_RANGE), pan, 0.05);
@@ -935,7 +964,7 @@ final class Game {
         if (finished) {
             if (g.coins < st.need) problems.add("You needed " + st.need + " coins but got " + g.coins + ".");
             if (g.cones > st.maxCones) problems.add("You hit " + g.cones + " cones, the limit was " + st.maxCones + ".");
-            if (g.targets < st.needTargets) problems.add("You needed to hit " + st.needTargets + " targets but hit " + g.targets + ".");
+            if (g.targets < needTargets()) problems.add("You needed to hit " + st.needTargets + " targets but hit " + g.targets + ".");
         }
         boolean ok = finished && problems.isEmpty();
         resultOk = ok;
@@ -1075,7 +1104,7 @@ final class Game {
             }
             if (now > t.next) {
                 if (t.resolved) { t.tock = !t.tock; a.bombTick(0.3, pan, t.tock); t.next = now + 0.22; }
-                else { a.targetAhead(0.35, pan, Math.abs(t.x - r.aim) < rangeTol()); t.next = now + 0.3; }
+                else { a.targetAhead(0.35, pan, Math.abs(t.x - r.aim) < rangeTol() && aimHelp.equals("on")); t.next = now + 0.3; }
             }
             if (t.resolved) bomb = true; else target = true;
         }
@@ -1162,7 +1191,7 @@ final class Game {
         if (st.coins > 0) s.append(" Coins ").append(g.coins).append(st.need > 0 ? " of " + st.need + " needed." : ".");
         if (st.cones > 0) s.append(" Cones hit ").append(g.cones).append(" of ").append(st.maxCones).append(" allowed.");
         if (g.puppies > 0) s.append(" Puppies safe ").append(g.puppies).append(".");
-        if (st.targets > 0) s.append(" Targets hit ").append(g.targets).append(st.needTargets > 0 && !trial ? " of " + st.needTargets + " needed." : ".");
+        if (st.targets > 0) s.append(" Targets hit ").append(g.targets).append(needTargets() > 0 ? " of " + needTargets() + " needed." : ".");
         if (st.bombs > 0) s.append(" Bombs hit ").append(g.bombs).append(".");
         if (trial) s.append(" Time ").append(String.format(java.util.Locale.US, "%.1f", g.time)).append(" seconds.");
         if (g.bottles > 0) s.append(" Nitrous bottles ").append(g.bottles).append(".");

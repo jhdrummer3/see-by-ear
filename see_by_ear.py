@@ -23,7 +23,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 APP = "See by Ear"
-VERSION = "3.0.0"
+VERSION = "3.1.0"
 SR = 48000
 CHUNK = 2048
 TWO_PI = 2 * math.pi
@@ -195,13 +195,23 @@ CHOICES = {
     "rate": [("reader", "Same as my screen reader"), (0, "Normal"), (35, "Fast"), (70, "Very fast"), (-30, "Slow")],
     "voice": [("reader", "Same as my screen reader"), ("default", "Speech Dispatcher default"), ("rhvoice", "RHVoice"),
               ("openevv", "OpenEVV"), ("espeak-ng", "eSpeak NG")],
+    "echo": [("on", "On, crashes, shots and doors echo as if outdoors"), ("off", "Off, every sound dry")],
+    "bombs": [("on", "On"), ("off", "Off")],
+    "targets": [("on", "On"), ("off", "Off")],
+    "nitrous_road": [("on", "On"), ("off", "Off")],
+    "aim_help": [("on", "On, the hum goes higher when you are lined up"), ("off", "Off")],
+    "quick_start": [("off", "Off, get in and start the engine yourself"),
+                    ("on", "On, you start in your vehicle with the engine running")],
 }
 SETTING_NAMES = {
     "difficulty": "Difficulty", "edge": "Edge of the road sound", "guide": "Guide ping from the middle of the road",
     "speed": "Speed control", "engine_vol": "Engine sound", "volume": "Game volume", "rate": "Speech speed", "voice": "Game voice",
+    "echo": "Room echo", "bombs": "Bombs on the road", "targets": "Targets on the road",
+    "nitrous_road": "Nitrous bottles on the road", "aim_help": "Aim help", "quick_start": "Quick start",
 }
 DEFAULTS = dict(stage=0, edge="rumble", guide="soft", speed="auto", difficulty="easy", voice="reader",
-                engine_vol=1.0, volume=0.7, rate="reader")
+                engine_vol=1.0, volume=0.7, rate="reader", echo="on", bombs="on", targets="on", nitrous_road="on",
+                aim_help="on", quick_start="off")
 PROGRESS = dict(cash=0, owned=["hatch"], vehicle="hatch", upgrades={}, achievements=[], passed=[],
                 total_coins=0, powerups=0, puppies=0, targets=0, bombs_shot=0, nitros=0, top_kmh=0,
                 distance=0.0, trials={}, range_best=0)
@@ -213,7 +223,7 @@ HELP_LINES = [
     "How to play. Use Up and Down arrows to read these lines. Press Escape to go back.",
     "See by Ear is a driving game you play with your ears. Headphones work best, because sounds come from the left or the right.",
     "Control stops the speech. Tab repeats the last thing said.",
-    "Each stage starts with you standing next to your vehicle. Press E to get in, I to start the engine, then Enter to start the race.",
+    "Each stage starts with you standing next to your vehicle. Press E to get in, I to start the engine, then Enter to start the race. Turn on Quick start in Settings to start in your vehicle with the engine running.",
     "You can press I at any time to turn the engine off or on. With the engine off you slow down and stop.",
     "You can press E to get out when you are stopped, and E again to get back in.",
     "Left and Right arrows steer. Down brakes, even with automatic speed.",
@@ -236,6 +246,7 @@ HELP_LINES = [
     "While driving: F shoots. N fires nitrous. S tells your speed, where you are and how far to go. O tells the goal. P or Space pauses. H tells the keys. Escape goes back to the menu.",
     "In menus: Up and Down move, Left and Right change a setting, Enter chooses, Escape goes back.",
     "Difficulty is on the main menu: Easy, Medium or Hard. It starts on Easy. Hard pays the most cash.",
+    "In Settings you can turn the room echo, bombs, targets, nitrous bottles on the road and aim help on or off.",
 ]
 
 DRIVE_HELP = ("E gets in or out. I starts or stops the engine. Left and Right arrows steer. Down brakes. "
@@ -767,6 +778,7 @@ class Audio:
         self.voices = [self.tires, self.wind, self.rumble, self.gravel, self.offroad, self.edgetone, self.turbo,
                        self.nitro]
         self.send = 1.0
+        self.echo = True
         self.reverb = Reverb()
         init = pygame.mixer.get_init()
         self.channel = pygame.mixer.Channel(0) if init else None
@@ -802,7 +814,7 @@ class Audio:
             if start + len(data) > self.clock + n:
                 keep.append((start, data, send))
         self.shots = keep
-        echo = self.reverb.process(wet * self.WET)
+        echo = self.reverb.process(wet * (self.WET if self.echo else 0.0))
         if echo is not None:
             L += echo[:, 0]
             R += echo[:, 1]
@@ -2074,6 +2086,7 @@ class Game:
         self.view = View(self)
         self.speech = Speech(self.settings["voice"], self.settings["rate"])
         self.audio = Audio(self.settings["volume"])
+        self.audio.echo = self.settings["echo"] == "on"
         self.audio.engine.configure(self.vehicle()["engine"])
         self.running = True
         self.state = "menu"
@@ -2215,7 +2228,8 @@ class Game:
 
     def settings_items(self):
         items = []
-        for key in ("voice", "rate", "edge", "guide", "speed", "engine_vol", "volume"):
+        for key in ("voice", "rate", "edge", "guide", "speed", "engine_vol", "volume", "echo", "quick_start",
+                    "bombs", "targets", "nitrous_road", "aim_help"):
             ch = (lambda step, key=key: self.change_setting(key, step))
             items.append(Item(f"{SETTING_NAMES[key]}: {self.choice_label(key)}", enter=lambda ch=ch: ch(1), change=ch))
             if key == "edge":
@@ -2266,6 +2280,9 @@ class Game:
         self.settings[key] = vals[(i + step) % len(vals)]
         if key in ("rate", "voice"):
             self.speech.configure(self.settings["voice"], self.settings["rate"])
+        if key == "echo":
+            self.audio.echo = self.settings["echo"] == "on"
+            self.audio.door_close()
         if key == "volume":
             self.audio.master = self.settings["volume"]
             self.audio.tone(660, 0.2, 0.35, delay=0.1)
@@ -2445,15 +2462,35 @@ class Game:
     def build_objects(self, st):
         n_power = DIFFICULTY[self.settings["difficulty"]]["powerups"]
         types = ["coin"] * st["coins"] + ["cone"] * st["cones"] + ["power"] * n_power + \
-            ["puppy"] * PUPPIES[STAGES.index(st)] + ["bomb"] * st.get("bombs", 0) + ["target"] * st.get("targets", 0)
+            ["puppy"] * PUPPIES[STAGES.index(st)] + ["bomb"] * self.n_bombs(st) + ["target"] * self.n_targets(st)
+        kinds = [k for k in POWERUPS if k != "nitrous" or self.settings["nitrous_road"] == "on"]
         random.shuffle(types)
         spacing = (st["len"] - 220) / max(1, len(types))
         lanes = {"target": (-0.6, -0.3, 0.0, 0.3, 0.6)}
         return [dict(type=ty, z=160 + i * spacing + random.uniform(0, spacing * 0.4),
                      x=random.choice(lanes.get(ty, (-0.4, 0.0, 0.4))), done=False, next=0.0, tock=False,
-                     kind=random.choice(list(POWERUPS)), side=random.choice((-1, 1)), state="waiting",
+                     kind=random.choice(kinds), side=random.choice((-1, 1)), state="waiting",
                      dir=1, wait=0.0, colour=random.choice(PUPPY_COLOURS))
                 for i, ty in enumerate(types)]
+
+    def n_bombs(self, st):
+        return st.get("bombs", 0) if self.settings["bombs"] == "on" else 0
+
+    def n_targets(self, st):
+        return st.get("targets", 0) if self.settings["targets"] == "on" else 0
+
+    def need_targets(self, st=None):
+        st = st or self.stage
+        return st.get("need_targets", 0) if self.settings["targets"] == "on" and not self.trial else 0
+
+    def off_note(self, st):
+        """Tell the player when a setting takes something out of this stage."""
+        notes = []
+        if st.get("bombs") and self.settings["bombs"] == "off":
+            notes.append("Bombs are off in Settings.")
+        if st.get("targets") and self.settings["targets"] == "off":
+            notes.append("Targets are off in Settings, so you don't need to hit any.")
+        return (" " + " ".join(notes)) if notes else ""
 
     def setup_stage(self, i, trial=False):
         self.preview = None
@@ -2481,19 +2518,23 @@ class Game:
                       next_shot=0.0, top_kmh=0.0)
         nitro = (f" You have {bottles} nitrous {'bottle' if bottles == 1 else 'bottles'}. Press N to fire one."
                  if bottles else "")
+        if self.settings["quick_start"] == "on":
+            self.g.update(in_car=True, engine_on=True, eng_level=1.0)
+            where = (f" You are {'on' if self.is_bike() else 'in'} your {v['name']} with the engine running. "
+                     "Press Enter to start the race.")
+        else:
+            where = f" You are standing next to your {v['name']}. Press E to get in."
         if trial:
             gold, silver, bronze = self.medal_times(i)
             self.title = f"Time trial: {st['name']}"
             self.state = "ready"
             self.say(f"Time trial, stage {i + 1}, {st['name']}. Reach the finish as fast as you can. Gold is "
-                     f"{gold:.0f} seconds, silver {silver:.0f}, bronze {bronze:.0f}.{nitro} You are standing next to "
-                     f"your {v['name']}. Press E to get in.")
+                     f"{gold:.0f} seconds, silver {silver:.0f}, bronze {bronze:.0f}.{nitro}{where}")
             return
         self.title = f"Stage {i + 1}: {st['name']}"
         self.state = "ready"
         limit = f" You have {round(self.time_limit)} seconds." if self.time_limit else ""
-        self.say(f"Stage {i + 1}, {st['name']}. {st['goal']}{limit}{nitro} You are standing next to your {v['name']}. "
-                 f"Press E to get in.")
+        self.say(f"Stage {i + 1}, {st['name']}. {st['goal']}{self.off_note(st)}{limit}{nitro}{where}")
 
     def start_countdown(self):
         self.state = "countdown"
@@ -2774,7 +2815,7 @@ class Game:
                     ob["done"] = True
                 elif dist < 90 and now > ob["next"]:
                     vol = (1 - max(0, dist) / 90) ** 1.5
-                    a.target_ahead(0.05 + vol * 0.3, clamp((ob["x"] - car["x"]) * 1.4, -1, 1), self.lined_up(ob))
+                    a.target_ahead(0.05 + vol * 0.3, clamp((ob["x"] - car["x"]) * 1.4, -1, 1), self.lined_up(ob) and self.settings["aim_help"] == "on")
                     ob["next"] = now + 0.3 + 0.4 * max(0, dist) / 90
                 continue
             if dist < 0:
@@ -2960,8 +3001,8 @@ class Game:
             g["targets"] += 1
             a.target_hit(pan)
             self.view.pop(f"+{TARGET_CASH}", YELLOW)
-            need = self.stage.get("need_targets", 0)
-            self.say(f"Hit! {g['targets']}" + (f" of {need}." if need and not self.trial else "."))
+            need = self.need_targets()
+            self.say(f"Hit! {g['targets']}" + (f" of {need}." if need else "."))
         else:
             g["bombs_shot"] += 1
             a.explosion(0.35 + 0.4 * (1 - best_d / SHOT_RANGE), pan, 0.05)
@@ -3055,7 +3096,7 @@ class Game:
                 problems.append(f"You needed {st['need']} coins but got {g['coins']}.")
             if g["cones"] > st["max_cones"]:
                 problems.append(f"You hit {g['cones']} cones, the limit was {st['max_cones']}.")
-            if g["targets"] < st.get("need_targets", 0):
+            if g["targets"] < self.need_targets(st):
                 problems.append(f"You needed to hit {st['need_targets']} targets but hit {g['targets']}.")
         self.result_ok = ok = finished and not problems
         self.result_title = "Stage complete!" if ok else "Stage not passed"
@@ -3213,7 +3254,7 @@ class Game:
                     a.bomb_tick(0.3, pan, t["tock"])
                     t["next"] = self.now + 0.22
                 else:
-                    a.target_ahead(0.35, pan, abs(t["x"] - r["aim"]) < self.range_tol())
+                    a.target_ahead(0.35, pan, abs(t["x"] - r["aim"]) < self.range_tol() and self.settings["aim_help"] == "on")
                     t["next"] = self.now + 0.3
             alive.append(t)
         r["targets"] = alive
@@ -3297,8 +3338,8 @@ class Game:
         if g["puppies"]:
             s += f" Puppies safe {g['puppies']}."
         if st.get("targets"):
-            need = st.get("need_targets", 0)
-            s += f" Targets hit {g['targets']}" + (f" of {need} needed." if need and not self.trial else ".")
+            need = self.need_targets(st)
+            s += f" Targets hit {g['targets']}" + (f" of {need} needed." if need else ".")
         if st.get("bombs"):
             s += f" Bombs hit {g['bombs']}."
         if self.trial:

@@ -46,6 +46,10 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
     AccessibilityManager am;
     SensorManager sensors;
     double tiltSteer, keySteer, touchSteer;
+    LinearLayout pad;
+    float downX, downY;
+    long downAt;
+    boolean multi;
     boolean keyLeft, keyRight;
     String menuName = "main";
     final List<String> menuStack = new ArrayList<>();
@@ -68,12 +72,20 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
         root.addView(view, new FrameLayout.LayoutParams(-1, -1));
         view.setOnTouchListener((v, e) -> {
             if (talkBack()) return false;
-            int act = e.getActionMasked();
-            if (act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_MOVE)
-                touchSteer = e.getX() < v.getWidth() / 2f ? -1 : 1;
-            else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) touchSteer = 0;
+            gesture(e, game.steer.equals("tilt") ? 0 : (e.getX() < v.getWidth() / 2f ? -1 : 1));
             return true;
         });
+
+        // Touch screen steering: the left half of the screen steers left, the right half right.
+        pad = new LinearLayout(this);
+        pad.setOrientation(LinearLayout.HORIZONTAL);
+        pad.addView(padButton("Steer left", -1), new LinearLayout.LayoutParams(0, -1, 1));
+        pad.addView(padButton("Steer right", 1), new LinearLayout.LayoutParams(0, -1, 1));
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(-1, -1);
+        plp.topMargin = dp(70);
+        plp.bottomMargin = dp(72);
+        root.addView(pad, plp);
+        pad.setVisibility(View.GONE);
 
         menuScroll = new ScrollView(this);
         menuBox = new LinearLayout(this);
@@ -219,8 +231,63 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
     @Override public void onAccuracyChanged(Sensor s, int a) { }
 
     void updateSteer() {
-        double s = keySteer != 0 ? keySteer : (touchSteer != 0 ? touchSteer : tiltSteer);
+        double tilt = game.steer.equals("touch") ? 0 : tiltSteer;
+        double s = keySteer != 0 ? keySteer : (touchSteer != 0 ? touchSteer : tilt);
         game.steerIn = s;
+    }
+
+    /**
+     * Touches when TalkBack is off: hold a side to steer that way, swipe up for the next
+     * step (get in, start the engine, start the race, then nitrous), tap with two fingers to shoot.
+     */
+    void gesture(MotionEvent e, int side) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = e.getX(); downY = e.getY(); downAt = e.getEventTime(); multi = false;
+                touchSteer = side; break;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                if (!multi) { multi = true; touchSteer = 0; shoot(); }
+                break;
+            case MotionEvent.ACTION_MOVE:
+                if (!multi && downY - e.getY() < dp(40)) touchSteer = side;
+                else touchSteer = 0;
+                break;
+            case MotionEvent.ACTION_UP: case MotionEvent.ACTION_CANCEL:
+                touchSteer = 0;
+                if (!multi && e.getActionMasked() == MotionEvent.ACTION_UP && downY - e.getY() > dp(80)
+                    && Math.abs(e.getX() - downX) < dp(80) && e.getEventTime() - downAt < 600) { game.nextStep(); refreshControls(); }
+                break;
+            default: break;
+        }
+        updateSteer();
+    }
+
+    void shoot() {
+        if (game.state.equals("range")) { game.rangeFire(); refreshControls(); }
+        else game.fire();
+    }
+
+    /** A big button covering half the screen. Hold it to steer; with TalkBack each double tap steers a little. */
+    Button padButton(String label, int dir) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        b.setTextColor(0xCCFFFFFF);
+        b.setBackgroundColor(0x22FFFFFF);
+        b.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM);
+        b.setOnClickListener(x -> {
+            if (!talkBack()) return;
+            touchSteer = dir;
+            updateSteer();
+            b.postDelayed(() -> { touchSteer = 0; updateSteer(); }, 350);
+        });
+        b.setOnTouchListener((v, e) -> {
+            if (talkBack()) return false;
+            gesture(e, dir);
+            return true;
+        });
+        return b;
     }
 
     // ------------------------------------------------------------ menus
@@ -377,6 +444,13 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
                 settingButton("Game speech", Data.SPEECH, () -> g.speech, v -> g.speech = v);
                 settingButton("Phone voice speed", Data.RATE, () -> num(g.rate), v -> g.rate = Double.parseDouble(v));
                 settingButton("Screen direction", Data.ORIENTATION, () -> g.orientation, v -> { g.orientation = v; applyOrientation(); });
+                settingButton("Steering", Data.STEER, () -> g.steer, v -> g.steer = v);
+                settingButton("Quick start", Data.QUICK, () -> g.quickStart, v -> g.quickStart = v);
+                settingButton("Room echo", Data.ECHO, () -> g.echo, v -> { g.echo = v; synth.echo = v.equals("on"); synth.doorClose(0); });
+                settingButton("Bombs on the road", Data.ONOFF, () -> g.bombsOpt, v -> g.bombsOpt = v);
+                settingButton("Targets on the road", Data.ONOFF, () -> g.targetsOpt, v -> g.targetsOpt = v);
+                settingButton("Nitrous bottles on the road", Data.ONOFF, () -> g.nitrousRoad, v -> g.nitrousRoad = v);
+                settingButton("Aim help", Data.AIM_HELP, () -> g.aimHelp, v -> g.aimHelp = v);
                 settingButton("Tilt steering direction", Data.TILT, () -> g.tilt, v -> g.tilt = v);
                 menuBox.addView(button("Test tilt steering", x -> {
                     tiltTestUntil = g.now + 8; lastTiltWord = "";
@@ -480,6 +554,9 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
         controls.removeAllViews();
         Game g = game;
         String st = g.state;
+        boolean padOn = g.steer.equals("touch") && !st.equals("menu") && !st.equals("result") && !(st.equals("range") && g.rng.done);
+        pad.setVisibility(padOn ? View.VISIBLE : View.GONE);
+        if (!padOn) { touchSteer = 0; updateSteer(); }
         if (st.equals("menu")) { controls.setVisibility(View.GONE); return; }
         controls.setVisibility(View.VISIBLE);
         if (st.equals("range")) {
