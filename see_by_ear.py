@@ -23,7 +23,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 APP = "See by Ear"
-VERSION = "3.10.0"
+VERSION = "3.11.0"
 SR = 48000
 CHUNK = 2048
 TWO_PI = 2 * math.pi
@@ -71,6 +71,76 @@ STAGES = [
               "least 10 coins."),
 ]
 STRAIGHT = 10     # the Straightaway's place in STAGES
+
+# ---------------------------------------------------------------- the 800 levels
+# Levels are made from their number, the same way every time and on every device:
+# longer, faster and twistier as you go, with cones from level 6, bombs from 30 and
+# targets from 40. Every 25th level is a straight sprint, every 50th a boss level.
+# The phone version uses the same recipe, so level 123 is the same everywhere.
+LEVELS = 800
+LEVEL_THEMES = ["meadow", "forest", "farm", "works", "city", "desert", "mountain"]
+THEME_NAMES = {"meadow": "Meadow", "forest": "Forest", "farm": "Farmland", "works": "Road works", "city": "City",
+               "desert": "Desert", "mountain": "Mountains"}
+
+
+def level_hash(n, k):
+    """A number from 0 to 1 that is always the same for a level and a question k."""
+    x = (n * 7919 + k * 104729 + 12345) & 0xFFFFFFFF
+    x ^= x >> 16
+    x = (x * 0x45D9F3B) & 0xFFFFFFFF
+    x ^= x >> 16
+    x = (x * 0x45D9F3B) & 0xFFFFFFFF
+    x ^= x >> 16
+    return x / 4294967296.0
+
+
+def level_stage(n):
+    t = (n - 1) / (LEVELS - 1)
+    ease = t * (2 - t)
+    theme = "meadow" if n <= 3 else LEVEL_THEMES[int(level_hash(n, 1) * len(LEVEL_THEMES))]
+    night = n > 10 and level_hash(n, 2) < 0.1 + 0.25 * t
+    boss = n % 50 == 0
+    straight = n % 25 == 0 and not boss
+    length = int((600 + 2400 * ease + 400 * level_hash(n, 3)) / 50) * 50
+    kmh = int(50 + 110 * t + 15 * level_hash(n, 4))
+    curves = 0.0 if straight else min(1.3, 0.1 + 1.1 * ease + 0.2 * level_hash(n, 5))
+    coins = 4 + length // 150
+    cones = 0 if (n <= 5 or straight) else int(length / 200 * (0.2 + 0.8 * ease) * (0.5 + level_hash(n, 6)))
+    bombs = 0
+    if n >= 30 and not straight and (boss or level_hash(n, 7) < 0.35 + 0.4 * t):
+        bombs = int(length / 300 * (0.3 + 0.7 * t))
+    targets = 0
+    if n >= 40 and not straight and (boss or level_hash(n, 8) < 0.4):
+        targets = int(length / 300 * 0.5)
+    puppies = 0 if straight else int(level_hash(n, 9) * 3)
+    kind = "boss" if boss else ("straight" if straight else ["finish", "coins", "cones", "time", "targets"][n % 5])
+    if (kind == "targets" and targets == 0) or (kind == "cones" and cones == 0):
+        kind = "coins"
+    need = coins // 2 if kind in ("coins", "boss", "straight") else 0
+    max_cones = max(1, cones // 4) if kind in ("cones", "boss") else 99
+    secs = int(length / (kmh / 3.6) * 1.35) + 10 if kind in ("time", "boss") else 0
+    need_targets = max(1, targets // 2) if kind in ("targets", "boss") and targets else 0
+    goal = []
+    if boss:
+        goal.append("Boss level! Everything at once.")
+    elif straight:
+        goal.append("A straight sprint with no curves, cones or bombs. Go fast.")
+    goal.append("Reach the finish.")
+    if need:
+        goal.append(f"Collect {need} coins.")
+    if max_cones < 99:
+        goal.append(f"Hit no more than {max_cones} {'cone' if max_cones == 1 else 'cones'}.")
+    if secs:
+        goal.append("Beat the clock.")
+    if need_targets:
+        goal.append(f"Hit {need_targets} {'target' if need_targets == 1 else 'targets'}.")
+    if bombs:
+        goal.append("Bombs tick on this road.")
+    name = "Boss level" if boss else ("Straight sprint" if straight else THEME_NAMES[theme])
+    return dict(name=f"Level {n}: {name}" + (" at night" if night else ""), len=length, kmh=kmh, curves=curves,
+                coins=coins, cones=cones, need=need, max_cones=max_cones, time=secs,
+                prize=(40 + 2 * n) * (3 if boss else 1), theme=theme, night=night, bombs=bombs, targets=targets,
+                need_targets=need_targets, puppies=puppies, goal=" ".join(goal))
 
 DIFFICULTY = {
     "easy": dict(speed=0.8, curve=0.7, width=0.36, crashes=5, time=1.3, powerups=4, cash=1.0),
@@ -288,6 +358,10 @@ ACHIEVEMENTS = [
     ("mountain_goat", "Mountain Goat", "Pass the Mountain pass."),
     ("road_warrior", "Road Warrior", "Drive 100 kilometers in total."),
     ("high_roller", "High Roller", "Have 5000 cash at once."),
+    ("level_50", "Road Tripper", "Pass level 50."),
+    ("level_100", "Century Driver", "Pass level 100."),
+    ("level_400", "Long Hauler", "Pass level 400."),
+    ("level_800", "Road Legend", "Pass all 800 levels."),
 ]
 ACHIEVEMENT_CASH = 50
 COIN_CASH = 10
@@ -332,11 +406,11 @@ SETTING_NAMES = {
 }
 DEFAULTS = dict(stage=0, edge="rumble", guide="soft", speed="auto", difficulty="easy", voice="reader",
                 engine_vol=1.0, volume=0.7, rate="reader", echo="on", bombs="on", targets="on", nitrous_road="on", cones="on", puppies="on",
-                aim_help="on", quick_start="off", device="computer", ask_device="on", seated="on", touch_steer="joystick")
+                aim_help="on", quick_start="off", device="computer", ask_device="on", seated="on", touch_steer="joystick", level_pick=1)
 PROGRESS = dict(cash=0, owned=["hatch"], vehicle="hatch", upgrades={}, achievements=[], passed=[],
                 total_coins=0, powerups=0, puppies=0, targets=0, bombs_shot=0, nitros=0, top_kmh=0,
                 distance=0.0, trials={}, range_best=0, mods={}, missions=[], career={}, career_wins=0,
-                podiums=0)
+                podiums=0, level=0)
 PUPPIES = [1, 2, 2, 2, 3, 2, 2, 3, 2, 3, 0]    # puppies that run into the street on each stage
 PUPPY_CASH = 15
 PUPPY_COLOURS = [(170, 110, 60), (230, 200, 150), (60, 45, 35), (240, 240, 235)]
@@ -367,6 +441,7 @@ HELP_LINES = [
     "Achievements are special goals. Each one gives 50 cash.",
     "Career is on the main menu: four chapters, Rookie, Street, Pro and Legend, with four events each. Some events are races against rivals. You hear each rival's engine from where they are: ahead of you it is clear, behind you it is muffled, and it pans to their side of the road. The game tells you when you pass someone or they pass you, and S tells your place. Shoot a rival ahead of you with F to slow them down for 2 seconds. Other events ask you to collect coins, shoot targets and bombs, drive a clean run, or beat a time. Finishing every event in a chapter pays a big bonus and opens the next one.",
     "Missions are goals that pay cash once, like shooting 4 bombs in one race. See them in Missions on the main menu.",
+    "Levels: there are 800 of them, on the main menu. They get longer, faster and twistier as you go, with cones from level 6, bombs from level 30 and targets from level 40. Every 25th level is a straight sprint, and every 50th is a boss level with everything at once that pays triple. Pass a level to open the next one.",
     "Mods change your vehicle: a bigger engine, a turbocharger or supercharger, a sport exhaust, a racing gearbox, a lightweight body, racing brakes, off-road suspension and armor plating. Buy a part once, then put it on or take it off for free. The turbo whistles and goes pssh when you shift, the supercharger whines, and the sport exhaust pops.",
     "Profiles: up to 4 people can each have their own name, cash, vehicles and progress. Choose Profiles on the main menu to make, switch, rename or delete one.",
     "While driving: F shoots. N fires nitrous. S tells your speed, where you are and how far to go. O tells the goal. P or Space pauses. H tells the keys. Escape goes back to the menu.",
@@ -465,6 +540,8 @@ def load_settings():
     for key, opts in CHOICES.items():
         if s[key] not in [o[0] for o in opts]:
             s[key] = DEFAULTS[key]
+    if not isinstance(s["level_pick"], int) or not 1 <= s["level_pick"] <= LEVELS:
+        s["level_pick"] = 1
     if not isinstance(s["stage"], int) or not 0 <= s["stage"] < len(STAGES):
         s["stage"] = 0
     return s
@@ -2404,6 +2481,7 @@ class Game:
         self.profiles = load_profiles()
         self.progress = load_progress(self.profiles["active"])
         self.event = None
+        self.level = None
         self.rivals = []
         self.naming = None
         pygame.mixer.pre_init(SR, 32, 2, 512)
@@ -2511,6 +2589,8 @@ class Game:
                  enter=lambda: self.setup_stage(self.settings["stage"]), change=self.change_stage),
         ] + ([Item(f"Choose stage: {s + 1}, {STAGES[s]['name']}. Tap again for the next stage.",
                     enter=self.next_stage_choice)] if self.phone() else []) + [
+            Item(f"Levels: {LEVELS} levels. You have passed {p['level']}. Next up is level "
+                 f"{min(LEVELS, p['level'] + 1)}.", enter=lambda: self.open(Menu("Levels", self.level_items))),
             Item("Time trials. Race a stage you have passed against the clock, for medals and cash.",
                  enter=lambda: self.open(Menu("Time trials", self.trial_items))),
             Item(f"Shooting range. Your best score is {p['range_best']}.", enter=self.setup_range),
@@ -2738,6 +2818,43 @@ class Game:
                     "It ends the moment you reach it.")
         limit = self.medal_times(ev["stage"])[ev["target"]]
         return f"Finish {st} in {limit:.0f} seconds or less."
+
+    def level_open(self):
+        return min(LEVELS, self.progress["level"] + 1)
+
+    def level_items(self):
+        n = min(self.settings["level_pick"], self.level_open())
+        st = level_stage(n)
+        done = " Passed." if n <= self.progress["level"] else ""
+        steer = "Tap the items below to choose another level." if self.phone() else \
+            "Left and Right arrows choose the level."
+        items = [Item(f"Play level {n}, {st['name'].split(': ', 1)[1]}.{done} {st['goal']} {steer}",
+                      enter=lambda: self.setup_level(min(self.settings["level_pick"], self.level_open())),
+                      change=lambda step: self.pick_level(self.settings["level_pick"] + step))]
+        for label, step in (("Up 1 level", 1), ("Down 1 level", -1), ("Up 10 levels", 10), ("Down 10 levels", -10),
+                            ("Up 100 levels", 100), ("Down 100 levels", -100)):
+            items.append(Item(label, enter=lambda step=step: self.pick_level(self.settings["level_pick"] + step, True)))
+        items.append(Item(f"Go to level {self.level_open()}, the highest open level.",
+                          enter=lambda: self.pick_level(self.level_open(), True)))
+        items.append(Item("Go to level 1.", enter=lambda: self.pick_level(1, True)))
+        return items
+
+    def pick_level(self, n, speak=False):
+        top = self.level_open()
+        if n > top:
+            self.audio.denied()
+            n = top
+            note = f"Levels above {top} are locked until you pass level {top}. "
+        else:
+            note = ""
+        n = max(1, n)
+        self.settings["level_pick"] = n
+        _save(config_path(), self.settings)
+        if speak:
+            st = level_stage(n)
+            self.say(f"{note}Level {n}, {st['name'].split(': ', 1)[1]}. {st['goal']}")
+        elif note:
+            self.say(note)
 
     def straight_items(self):
         done = sum(self.career_key(STRAIGHT_C, e) in self.progress["career"] for e in range(len(STRAIGHT_EVENTS)))
@@ -3134,6 +3251,10 @@ class Game:
             "mountain_goat": 7 in p["passed"],
             "road_warrior": p["distance"] >= 100000,
             "high_roller": p["cash"] >= 5000,
+            "level_50": p["level"] >= 50,
+            "level_100": p["level"] >= 100,
+            "level_400": p["level"] >= 400,
+            "level_800": p["level"] >= LEVELS,
         }
         new = []
         for aid, name, _ in ACHIEVEMENTS:
@@ -3236,7 +3357,7 @@ class Game:
         n_power = DIFFICULTY[self.settings["difficulty"]]["powerups"]
         no_pups = self.settings["puppies"] == "off" or (self.event and self.event_def()["kind"] == "race")
         types = ["coin"] * st["coins"] + ["cone"] * (st["cones"] if self.settings["cones"] == "on" else 0) + \
-            ["power"] * n_power + ["puppy"] * (0 if no_pups else PUPPIES[STAGES.index(st)]) + ["bomb"] * self.n_bombs(st) + ["target"] * self.n_targets(st)
+            ["power"] * n_power + ["puppy"] * (0 if no_pups else st["puppies"] if "puppies" in st else PUPPIES[STAGES.index(st)]) + ["bomb"] * self.n_bombs(st) + ["target"] * self.n_targets(st)
         kinds = [k for k in POWERUPS if k != "nitrous" or self.settings["nitrous_road"] == "on"]
         random.shuffle(types)
         spacing = (st["len"] - 220) / max(1, len(types))
@@ -3275,7 +3396,12 @@ class Game:
             notes.append("Targets are off in Settings, so you don't need to hit any.")
         return (" " + " ".join(notes)) if notes else ""
 
-    def setup_stage(self, i, trial=False, event=None):
+    def setup_level(self, n):
+        self.settings["level_pick"] = n
+        _save(config_path(), self.settings)
+        self.setup_stage(-1, level=n)
+
+    def setup_stage(self, i, trial=False, event=None, level=None):
         self.preview = None
         self.trial = trial
         self.event = event
@@ -3283,8 +3409,9 @@ class Game:
         self.view.pops = []
         self.view.puffs = []
         self.view.booms = []
+        self.level = level
         self.stage_i = i
-        self.stage = st = STAGES[i]
+        self.stage = st = level_stage(level) if level else STAGES[i]
         self.diff = DIFFICULTY[self.settings["difficulty"]]
         self.cs = self.car_stats()
         v = self.vehicle()
@@ -3319,6 +3446,13 @@ class Game:
         else:
             where = f" You are standing next to your {v['name']}. " + ("Tap the screen to get in." if self.phone()
                                                                        else "Press E to get in.")
+        if level:
+            self.title = st["name"]
+            self.state = "ready"
+            limit = f" You have {round(self.time_limit)} seconds." if self.time_limit else ""
+            self.say(f"Level {level} of {LEVELS}, {st['name'].split(': ', 1)[1]}. {st['goal']}{self.off_note(st)}{limit}"
+                     f"{nitro}{where}")
+            return
         if ev:
             c, e = event
             self.state = "ready"
@@ -3417,7 +3551,9 @@ class Game:
             out = []
             if self.event and self.result_ok and self.event[1] + 1 < len(self.events_of(self.event[0])):
                 out.append(("Next event", lambda: self.replay(True)))
-            elif not self.event and not self.trial and self.result_ok and self.stage_i < len(STAGES) - 1:
+            elif self.level and self.result_ok and self.level < LEVELS:
+                out.append(("Next level", lambda: self.replay(True)))
+            elif not self.event and not self.level and not self.trial and self.result_ok and self.stage_i < len(STAGES) - 1:
                 out.append(("Next stage", lambda: self.replay(True)))
             return out + [("Play again", lambda: self.replay(False)),
                           ("Menu", lambda: self.to_menu("Main menu."))]
@@ -4211,6 +4347,9 @@ class Game:
         if self.event:
             self.end_event(finished, reason)
             return
+        if self.level:
+            self.end_level(finished, reason)
+            return
         st, g, p = self.stage, self.g, self.progress
         problems = []
         if finished:
@@ -4340,8 +4479,58 @@ class Game:
             msg = ["Event not passed.", why, money, news, "Press Enter or R to try again, or Escape for the menu."]
         self.say(" ".join(m for m in msg if m))
 
+    def end_level(self, finished, reason):
+        st, g, p, n = self.stage, self.g, self.progress, self.level
+        problems = []
+        if finished:
+            if g["coins"] < st["need"]:
+                problems.append(f"You needed {st['need']} coins but got {g['coins']}.")
+            if g["cones"] > st["max_cones"] and self.settings["cones"] == "on":
+                problems.append(f"You hit {g['cones']} cones, the limit was {st['max_cones']}.")
+            if g["targets"] < self.need_targets(st):
+                problems.append(f"You needed to hit {st['need_targets']} targets but hit {g['targets']}.")
+        self.result_ok = ok = finished and not problems
+        first = ok and n > p["level"]
+        prize = round(st["prize"] * (2 if first else 1) * self.diff["cash"]) if ok else 0
+        bonus = CLEAN_BONUS if ok and g["off_time"] == 0 and g["crashes"] == 0 else 0
+        if first:
+            p["level"] = n
+        coin_cash = g["coins"] * COIN_CASH
+        hit_cash = g["targets"] * TARGET_CASH + g["bombs_shot"] * BOMB_CASH
+        puppy_cash = g["puppies"] * PUPPY_CASH
+        earned = prize + bonus + coin_cash + hit_cash + puppy_cash
+        p["cash"] += earned
+        self.bank()
+        news = self.check_achievements(dict(ok=ok, stage=st, coins=g["coins"], cones=g["cones"], crashes=g["crashes"],
+                                            off_time=g["off_time"], bombs=g["bombs"], stage_i=-1))
+        if ok and n < LEVELS:
+            self.settings["level_pick"] = n + 1
+            _save(config_path(), self.settings)
+        self.save()
+        parts = [f"{v} for {w}" for v, w in ((prize, "passing for the first time" if first else "passing"),
+                                             (bonus, "clean driving"), (coin_cash, "coins"), (hit_cash, "shooting"),
+                                             (puppy_cash, "puppies")) if v]
+        money = f"You earned {earned} cash" + (f": {', '.join(parts)}." if parts else ".") + f" You have {p['cash']} cash."
+        stats = f"Time {round(g['time'])} seconds. Coins {g['coins']}. Cones hit {g['cones']}. Crashes {g['crashes']}."
+        if ok:
+            self.audio.finish()
+            self.result_title = f"Level {n} complete!"
+            more = (f"Press Enter for level {n + 1}, R to play this one again, or Escape for the menu."
+                    if n < LEVELS else "You passed every level! Press R to play it again, or Escape for the menu.")
+            msg = [f"Level {n} complete!", stats, money, news, more]
+        else:
+            self.audio.fail()
+            self.result_title = f"Level {n} not passed"
+            msg = [f"Level {n} not passed.", reason, *problems, stats, money, news,
+                   "Press Enter or R to try again, or Escape for the menu."]
+        self.say(" ".join(m for m in msg if m))
+
     def replay(self, next_one=True):
         """After a race: go on to the next stage or event, or race this one again."""
+        if self.level:
+            n = self.level + 1 if (next_one and self.result_ok and self.level < LEVELS) else self.level
+            self.setup_level(n)
+            return
         if self.event:
             c, e = self.event
             if next_one and self.result_ok and e + 1 < len(self.events_of(c)):

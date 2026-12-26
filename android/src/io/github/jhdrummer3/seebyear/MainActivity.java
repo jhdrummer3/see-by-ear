@@ -516,6 +516,29 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
                 menuBox.addView(button("Back", x -> back()));
                 break;
             }
+            case "levels": {
+                int n = Math.min(g.levelPick, g.levelOpen());
+                Data.Stage st = Data.levelStage(n);
+                title = heading("Levels");
+                menuBox.addView(title);
+                menuBox.addView(button("Play level " + n + ", " + st.name.substring(st.name.indexOf(": ") + 2) + "." + (n <= g.levelsPassed ? " Passed." : "")
+                    + " " + st.goal, x -> {
+                        menuScroll.setVisibility(View.GONE);
+                        view.shownVehicle = null;
+                        view.booms.clear();
+                        g.setupLevel(Math.min(g.levelPick, g.levelOpen()));
+                    }));
+                int[] steps = {1, -1, 10, -10, 100, -100};
+                String[] names = {"Up 1 level", "Down 1 level", "Up 10 levels", "Down 10 levels", "Up 100 levels", "Down 100 levels"};
+                for (int k = 0; k < steps.length; k++) {
+                    final int step = steps[k];
+                    menuBox.addView(button(names[k], x -> pickLevel(g.levelPick + step)));
+                }
+                menuBox.addView(button("Go to level " + g.levelOpen() + ", the highest open level.", x -> pickLevel(g.levelOpen())));
+                menuBox.addView(button("Go to level 1.", x -> pickLevel(1)));
+                menuBox.addView(button("Back", x -> back()));
+                break;
+            }
             case "missions":
                 title = heading("Missions");
                 menuBox.addView(title);
@@ -664,6 +687,7 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
                 for (Data.Event[] ch : Data.CAREER) total += ch.length;
                 menuBox.addView(button("Career, " + g.careerCount() + " of " + total + " events done.", x -> openMenu("career")));
                 menuBox.addView(button("Straightaway challenges: reach a speed, or collect coins, on a long straight road.", x -> openMenu("straight")));
+                menuBox.addView(button("Levels: " + Data.LEVELS + " levels. You have passed " + g.levelsPassed + ". Next up is level " + g.levelOpen() + ".", x -> openMenu("levels")));
                 menuBox.addView(button("Missions, " + g.missions.size() + " of " + Data.MISSIONS.length + " done.", x -> openMenu("missions")));
                 menuBox.addView(button("Achievements, " + g.achievements.size() + " of " + Data.ACHIEVEMENTS.length, x -> openMenu("achievements")));
                 menuBox.addView(button("Profiles. You are playing as " + g.profileName() + ".", x -> openMenu("profiles")));
@@ -768,6 +792,19 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
         field.requestFocus();
     }
 
+    void pickLevel(int n) {
+        Game g = game;
+        int top = g.levelOpen();
+        String note = "";
+        if (n > top) { g.a.denied(); n = top; note = "Levels above " + top + " are locked until you pass level " + top + ". "; }
+        g.levelPick = Math.max(1, n);
+        g.save();
+        Data.Stage st = Data.levelStage(g.levelPick);
+        showMenu("levels");
+        say(note + "Level " + g.levelPick + ", " + st.name.substring(st.name.indexOf(": ") + 2) + ". " + st.goal);
+        focusIndex(1);
+    }
+
     void startRange() {
         menuScroll.setVisibility(View.GONE);
         view.shownVehicle = null;
@@ -801,7 +838,8 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
         }
         if (st.equals("result")) {
             if (g.evC >= 0 && g.resultOk && g.evE + 1 < Data.events(g.evC).length) controls.addView(control("Next event", x -> replay(true)));
-            else if (g.evC < 0 && !g.trial && g.resultOk && g.stageI < Data.STAGES.length - 1) controls.addView(control("Next stage", x -> replay(true)));
+            else if (g.level > 0 && g.resultOk && g.level < Data.LEVELS) controls.addView(control("Next level", x -> replay(true)));
+            else if (g.evC < 0 && g.level == 0 && !g.trial && g.resultOk && g.stageI < Data.STAGES.length - 1) controls.addView(control("Next stage", x -> replay(true)));
             controls.addView(control("Play again", x -> replay(false)));
             controls.addView(control("Menu", x -> toMenu()));
             return;

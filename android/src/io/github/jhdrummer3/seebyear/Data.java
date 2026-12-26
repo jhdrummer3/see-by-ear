@@ -9,6 +9,7 @@ final class Data {
         final int len, kmh, coins, cones, need, maxCones, time, prize, bombs, targets, needTargets;
         final double curves;
         final boolean night;
+        int puppies = -1;   // -1: use the PUPPIES table
         Stage(String name, int len, int kmh, double curves, int coins, int cones, int need, int maxCones,
               int time, int prize, String theme, boolean night, int bombs, int targets, int needTargets, String goal) {
             this.name = name; this.len = len; this.kmh = kmh; this.curves = curves; this.coins = coins;
@@ -44,6 +45,65 @@ final class Data {
             "A long, straight road with no curves, cones or bombs. Go as fast as your vehicle can, and collect at least 10 coins."),
     };
     static final int STRAIGHT = 10;   // the Straightaway's place in STAGES
+
+    // ------------------------------------------------------------ the 800 levels
+    // Levels are made from their number, the same way every time and on every device: longer,
+    // faster and twistier as you go, with cones from level 6, bombs from 30 and targets from 40.
+    // Every 25th level is a straight sprint, every 50th a boss level. The computer version uses
+    // the same recipe, so level 123 is the same everywhere.
+    static final int LEVELS = 800;
+    static final String[] LEVEL_THEMES = {"meadow", "forest", "farm", "works", "city", "desert", "mountain"};
+    static final String[] THEME_NAMES = {"Meadow", "Forest", "Farmland", "Road works", "City", "Desert", "Mountains"};
+
+    /** A number from 0 to 1 that is always the same for a level and a question k. */
+    static double levelHash(int n, int k) {
+        long x = (n * 7919L + k * 104729L + 12345L) & 0xFFFFFFFFL;
+        x ^= x >>> 16;
+        x = (x * 0x45D9F3BL) & 0xFFFFFFFFL;
+        x ^= x >>> 16;
+        x = (x * 0x45D9F3BL) & 0xFFFFFFFFL;
+        x ^= x >>> 16;
+        return x / 4294967296.0;
+    }
+
+    static Stage levelStage(int n) {
+        double t = (n - 1) / (double) (LEVELS - 1), ease = t * (2 - t);
+        int ti = n <= 3 ? 0 : (int) (levelHash(n, 1) * LEVEL_THEMES.length);
+        boolean night = n > 10 && levelHash(n, 2) < 0.1 + 0.25 * t;
+        boolean boss = n % 50 == 0, straight = n % 25 == 0 && !boss;
+        int length = (int) ((600 + 2400 * ease + 400 * levelHash(n, 3)) / 50) * 50;
+        int kmh = (int) (50 + 110 * t + 15 * levelHash(n, 4));
+        double curves = straight ? 0.0 : Math.min(1.3, 0.1 + 1.1 * ease + 0.2 * levelHash(n, 5));
+        int coins = 4 + length / 150;
+        int cones = (n <= 5 || straight) ? 0 : (int) (length / 200.0 * (0.2 + 0.8 * ease) * (0.5 + levelHash(n, 6)));
+        int bombs = 0;
+        if (n >= 30 && !straight && (boss || levelHash(n, 7) < 0.35 + 0.4 * t)) bombs = (int) (length / 300.0 * (0.3 + 0.7 * t));
+        int targets = 0;
+        if (n >= 40 && !straight && (boss || levelHash(n, 8) < 0.4)) targets = (int) (length / 300.0 * 0.5);
+        int puppies = straight ? 0 : (int) (levelHash(n, 9) * 3);
+        String[] kinds = {"finish", "coins", "cones", "time", "targets"};
+        String kind = boss ? "boss" : (straight ? "straight" : kinds[n % 5]);
+        if ((kind.equals("targets") && targets == 0) || (kind.equals("cones") && cones == 0)) kind = "coins";
+        boolean b = kind.equals("boss");
+        int need = (kind.equals("coins") || b || kind.equals("straight")) ? coins / 2 : 0;
+        int maxCones = (kind.equals("cones") || b) ? Math.max(1, cones / 4) : 99;
+        int secs = (kind.equals("time") || b) ? (int) (length / (kmh / 3.6) * 1.35) + 10 : 0;
+        int needTargets = (kind.equals("targets") || b) && targets > 0 ? Math.max(1, targets / 2) : 0;
+        StringBuilder goal = new StringBuilder();
+        if (boss) goal.append("Boss level! Everything at once. ");
+        else if (straight) goal.append("A straight sprint with no curves, cones or bombs. Go fast. ");
+        goal.append("Reach the finish.");
+        if (need > 0) goal.append(" Collect ").append(need).append(" coins.");
+        if (maxCones < 99) goal.append(" Hit no more than ").append(maxCones).append(maxCones == 1 ? " cone." : " cones.");
+        if (secs > 0) goal.append(" Beat the clock.");
+        if (needTargets > 0) goal.append(" Hit ").append(needTargets).append(needTargets == 1 ? " target." : " targets.");
+        if (bombs > 0) goal.append(" Bombs tick on this road.");
+        String name = boss ? "Boss level" : (straight ? "Straight sprint" : THEME_NAMES[ti]);
+        Stage st = new Stage("Level " + n + ": " + name + (night ? " at night" : ""), length, kmh, curves, coins, cones, need, maxCones,
+            secs, (40 + 2 * n) * (boss ? 3 : 1), LEVEL_THEMES[ti], night, bombs, targets, needTargets, goal.toString());
+        st.puppies = puppies;
+        return st;
+    }
     static final int[] PUPPIES = {1, 2, 2, 2, 3, 2, 2, 3, 2, 3, 0};
 
     static final class Difficulty {
@@ -271,6 +331,10 @@ final class Data {
         {"mountain_goat", "Mountain Goat", "Pass the Mountain pass."},
         {"road_warrior", "Road Warrior", "Drive 100 kilometers in total."},
         {"high_roller", "High Roller", "Have 5000 cash at once."},
+        {"level_50", "Road Tripper", "Pass level 50."},
+        {"level_100", "Century Driver", "Pass level 100."},
+        {"level_400", "Long Hauler", "Pass level 400."},
+        {"level_800", "Road Legend", "Pass all 800 levels."},
     };
     static final int ACHIEVEMENT_CASH = 50, COIN_CASH = 10, CLEAN_BONUS = 25, PUPPY_CASH = 15;
 
@@ -313,6 +377,7 @@ final class Data {
         "Stage 11 is the Straightaway: a long, straight road with no curves, cones or bombs. Straightaway challenges on the main menu ask you to reach a speed, sometimes with a certain mod on, or to collect coins.",
         "Career: four chapters, Rookie, Street, Pro and Legend, with four events each. Some are races against rivals. You hear each rival's engine from where they are: ahead of you it is clear, behind you it is muffled, and it pans to their side. The game tells you when you pass someone or they pass you, and Status tells your place. Press Fire to shoot a rival ahead of you and slow them down. Other events ask you to collect coins, shoot, drive a clean run or beat a time. Finishing a chapter pays a big bonus and opens the next one.",
         "Missions are goals that pay cash once, like shooting 4 bombs in one race.",
+        "Levels: there are 800 of them, on the main menu. They get longer, faster and twistier as you go, with cones from level 6, bombs from level 30 and targets from level 40. Every 25th level is a straight sprint, and every 50th is a boss level with everything at once that pays triple. Pass a level to open the next one.",
         "Mods change your vehicle: a bigger engine, a turbocharger or supercharger, a sport exhaust, a racing gearbox, a lightweight body, racing brakes, off-road suspension and armor plating. Buy a part once, then put it on or take it off for free. The turbo whistles and goes pssh when you shift, the supercharger whines, and the exhaust pops.",
         "Profiles: up to 4 people can each have their own name, cash, vehicles and progress. Choose Profiles on the main menu.",
         "You can press Engine at any time to turn the engine off or on. With the engine off you slow down and stop. Press Get out when you are stopped.",

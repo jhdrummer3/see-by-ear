@@ -847,7 +847,7 @@ final class GameView extends View implements Choreographer.FrameCallback {
         label(c, "km/h", 22, rgb(200, 200, 200), 96, 30, Paint.Align.LEFT);
         label(c, "Gear " + (g.vehicle().electric ? "E" : Integer.toString(r.gear + 1)), 22, rgb(200, 200, 200), 96, 52, Paint.Align.LEFT);
         label(c, (g.evC >= 0 ? (g.evC == Data.STRAIGHT_C ? "Straightaway: " : "Career: ") + Data.events(g.evC)[g.evE].name : g.trial ? "Time trial: " + g.stage.name + "  " + String.format(java.util.Locale.US, "%.1fs", r.time)
-            : "Stage " + (g.stageI + 1) + ": " + g.stage.name), 30, Game.YELLOW, vw / 2, 26, Paint.Align.CENTER);
+            : g.level > 0 ? g.stage.name : "Stage " + (g.stageI + 1) + ": " + g.stage.name), 30, Game.YELLOW, vw / 2, 26, Paint.Align.CENTER);
         float frac = (float) Game.clamp(g.carZ / g.stage.len, 0, 1);
         rrect(c, rgb(70, 70, 70), vw / 2 - 160, 36, 320, 12, 6);
         rrect(c, rgb(90, 220, 110), vw / 2 - 160, 36, Math.max(12, 320 * frac), 12, 6);

@@ -5,7 +5,7 @@ let
 in
 stdenvNoCC.mkDerivation {
   pname = "see-by-ear";
-  version = "3.10.0";
+  version = "3.11.0";
   src = lib.fileset.toSource {
     root = ./.;
     fileset = lib.fileset.unions [ ./see_by_ear.py ./see-by-ear.desktop ./README.md ./LICENSE ];
