@@ -27,6 +27,8 @@ final class Synth implements Runnable {
     final float[][] gravelG, rockG, thumpG, offG;
     final Engine engine;
     final NoiseLoop tires, wind, turbo, nitro;
+    final ToneLoop whistle = new ToneLoop(), whine = new ToneLoop();   // turbocharger and supercharger
+    final RivalVoice[] rivals = {new RivalVoice(), new RivalVoice(), new RivalVoice()};
     final Reverb reverb = new Reverb();
     /** Sounds made while this is set get no echo: steering cues, clicks and the power up sounds. */
     boolean dry;
@@ -385,6 +387,37 @@ final class Synth implements Runnable {
         }
     }
 
+    /**
+     * A rival's engine: a buzzy tone that rises with their speed. From behind it sounds muffled,
+     * because you hear it through your own car, and it pans to their side of the road.
+     */
+    final class RivalVoice {
+        final Ramp freq = new Ramp(60), gain = new Ramp(0), pan = new Ramp(0);
+        volatile boolean dark;
+        double phase;
+        final double[] pa = new double[2], pb = new double[2];
+
+        void render(float[] L, float[] R, int n) {
+            double g0 = gain.cur, g1 = gain.target, f0 = freq.cur, f1 = freq.target, p0 = pan.cur, p1 = pan.target;
+            gain.cur = g1; freq.cur = f1; pan.cur = p1;
+            if (g0 == 0 && g1 == 0) return;
+            panGains(p0, pa); panGains(p1, pb);
+            boolean dk = dark;
+            double norm = 0;
+            for (int k = 1; k <= 8; k++) norm += (dk && k > 3 ? 0.2 : 1.0) / k;
+            for (int i = 0; i < n; i++) {
+                double r = (double) i / n;
+                phase += TWO_PI * (f0 + (f1 - f0) * r) / SR;
+                if (phase > TWO_PI * 1000) phase -= TWO_PI * 1000;
+                double sig = 0;
+                for (int k = 1; k <= 8; k++) sig += (dk && k > 3 ? 0.2 : 1.0) / k * Math.sin(k * phase);
+                sig = sig / norm * (0.75 + 0.25 * Math.sin(phase * 2)) * (g0 + (g1 - g0) * r);
+                L[i] += (float) (sig * (pa[0] + (pb[0] - pa[0]) * r));
+                R[i] += (float) (sig * (pa[1] + (pb[1] - pa[1]) * r));
+            }
+        }
+    }
+
     static final class Shot {
         final long start;
         final float[] l, r;
@@ -504,6 +537,9 @@ final class Synth implements Runnable {
         wind.render(L, R, n);
         turbo.render(L, R, n);
         nitro.render(L, R, n);
+        whistle.render(L, R, n);
+        whine.render(L, R, n);
+        for (RivalVoice v : rivals) v.render(L, R, n);
         rumble.render(L, R, n);
         gravel.render(L, R, n);
         offroad.render(L, R, n);
@@ -551,6 +587,8 @@ final class Synth implements Runnable {
         wind.gain.target = 0;
         turbo.gain.target = 0;
         nitro.gain.target = 0;
+        whistle.gain.target = 0;
+        whine.gain.target = 0;
         rumble.gain.target = 0;
         gravel.gain.target = 0;
         offroad.gain.target = 0;
@@ -728,6 +766,23 @@ final class Synth implements Runnable {
         dry = true; partials(tock ? 2600 : 3100, 0.03, vol, new double[][]{{1, 1, 1}, {2.4, 0.5, 0.5}}, pan, 0); dry = false;
     }
     void bombBeep(double vol, double pan) { dry = true; tone(1900, 0.05, vol, pan, "square", 0); dry = false; }
+    /** A turbo's blow-off valve when you shift: pssh. */
+    void blowoff() { noiseBurst(0.25, 0.2, high, 0, 0, null); }
+    /** A sport exhaust popping and crackling when you shift. */
+    void backfire() {
+        int n = 2 + rnd.nextInt(3);
+        for (int i = 0; i < n; i++) {
+            double d = i * (0.05 + rnd.nextDouble() * 0.04), pan = rnd.nextDouble() * 0.4 - 0.2;
+            partials(90 + rnd.nextDouble() * 50, 0.06, 0.3, new double[][]{{1, 1, 1}, {2.2, 0.5, 0.4}}, pan, d);
+            noiseBurst(0.04, 0.18, low, 0, d, null);
+        }
+    }
+    /** Two cars touching: a thud and a scrape of paint. */
+    void bump(double pan) {
+        partials(140, 0.25, 0.45, new double[][]{{1, 1, 0.6}, {2.1, 0.5, 0.4}, {3.3, 0.2, 0.3}}, pan, 0);
+        scrape(0.3, 0.15, pan, 0, 23);
+    }
+    void rivalHit(double pan) { targetHit(pan); sweep(900, 300, 0.4, 0.12, pan, 0.05); }
     void nitroFire() { noiseBurst(0.35, 0.3, high, 0, 0, null); whoosh(1.4, 0.5, 0.05, true); sweep(90, 45, 0.5, 0.35, 0, 0); }
     /** A crowd at the finish line: voices as a swelling roar, and lots of clapping. */
     void cheer(double delay) {

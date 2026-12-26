@@ -412,6 +412,20 @@ final class GameView extends View implements Choreographer.FrameCallback {
                 }
             }
         }
+        List<Game.Rival> rs = new ArrayList<>(g.rivals);
+        Collections.sort(rs, (r1, r2) -> Double.compare(r2.z, r1.z));
+        for (Game.Rival r : rs) {
+            float dist = (float) ((r.z - z) * 0.6);
+            if (r.done || dist <= near || dist >= D || !proj.at(dist, (float) r.x)) continue;
+            float w = Math.max(6, P[2] * 2.4f), px0 = P[0], py0 = P[1];
+            c.save();
+            c.translate(px0, py0);
+            c.scale(w / 280f, w / 280f);
+            c.translate(-140, -168);
+            body(c, r.vid, r.stun > 0, night);
+            c.restore();
+            if (w > 40) label(c, r.name, 20, 0xFFFFFFFF, px0, py0 - w * 0.7f, Paint.Align.CENTER);
+        }
         for (double[] b : booms) {
             float dist = (float) ((b[0] - z) * 0.6);
             if (dist > near && dist < D && proj.at(dist, (float) b[1])) {
@@ -601,9 +615,43 @@ final class GameView extends View implements Choreographer.FrameCallback {
         oval(c, 0x5F000000, -130 * k, -14 * k, 260 * k, 28 * k);
         c.scale(k, k);
         c.translate(-140, -168);
-        int col = carColour(v.id), dark = darker(col, 0.7f), glass = rgb(40, 60, 92), tyre = rgb(18, 18, 20);
+        body(c, v.id, braking, night);
+        float[][] ex = exhaust(Data.base(v.id));
+        c.restore();
+        // exhaust puffs, in screen space
+        float left = x + steer * 8 - 140 * k, top = bottom - 168 * k;
+        carLeft = left; carTop = top; carW = 280 * k; carH = 168 * k;
+        if (engineOn && !v.electric) {
+            puffT -= frameDt;
+            if (puffT <= 0) {
+                puffT = 0.12f;
+                for (float[] e : ex) puffs.add(new float[]{left + e[0] * k, top + e[1] * k, 4, 1});
+            }
+        }
+        for (int i = puffs.size() - 1; i >= 0; i--) {
+            float[] pf = puffs.get(i);
+            pf[0] += (rng.nextFloat() * 20 - 10) * frameDt;
+            pf[1] += 18 * frameDt;
+            pf[2] += 14 * frameDt;
+            pf[3] -= frameDt * 1.3f;
+            if (pf[3] <= 0) { puffs.remove(i); continue; }
+            int gcol = (int) (120 + 100 * (1 - pf[3]));
+            circle(c, rgb(gcol, gcol, gcol), pf[0], pf[1], pf[2]);
+        }
+        if (!inside) {
+            float px = left - 40, py = bottom;
+            line(c, rgb(40, 40, 60), px - 8, py, px - 4, py - 40, 7);
+            line(c, rgb(40, 40, 60), px + 8, py, px + 4, py - 40, 7);
+            rrect(c, rgb(50, 120, 205), px - 14, py - 88, 28, 52, 8);
+            circle(c, rgb(232, 192, 152), px, py - 102, 15);
+        }
+    }
+
+    /** A vehicle's body from behind, on a 280 by 170 grid. */
+    void body(Canvas c, String id, boolean braking, boolean night) {
+        int col = carColour(id), dark = darker(col, 0.7f), glass = rgb(40, 60, 92), tyre = rgb(18, 18, 20);
         int lamp = braking ? rgb(255, 45, 45) : (night ? rgb(200, 30, 30) : rgb(140, 22, 22));
-        switch (v.id) {
+        switch (Data.base(id)) {
             case "pickup":
                 rrect(c, tyre, 24, 136, 50, 28, 6); rrect(c, tyre, 206, 136, 50, 28, 6);
                 poly(c, dark, 72, 86, 208, 86, 194, 38, 86, 38);
@@ -710,35 +758,6 @@ final class GameView extends View implements Choreographer.FrameCallback {
                 rrect(c, rgb(55, 55, 60), 32, 140, 216, 10, 4);
                 rrect(c, lighter(col), 44, 97, 192, 4, 2);
         }
-        float[][] ex = exhaust(v.id);
-        c.restore();
-        // exhaust puffs, in screen space
-        float left = x + steer * 8 - 140 * k, top = bottom - 168 * k;
-        carLeft = left; carTop = top; carW = 280 * k; carH = 168 * k;
-        if (engineOn && !v.electric) {
-            puffT -= frameDt;
-            if (puffT <= 0) {
-                puffT = 0.12f;
-                for (float[] e : ex) puffs.add(new float[]{left + e[0] * k, top + e[1] * k, 4, 1});
-            }
-        }
-        for (int i = puffs.size() - 1; i >= 0; i--) {
-            float[] pf = puffs.get(i);
-            pf[0] += (rng.nextFloat() * 20 - 10) * frameDt;
-            pf[1] += 18 * frameDt;
-            pf[2] += 14 * frameDt;
-            pf[3] -= frameDt * 1.3f;
-            if (pf[3] <= 0) { puffs.remove(i); continue; }
-            int gcol = (int) (120 + 100 * (1 - pf[3]));
-            circle(c, rgb(gcol, gcol, gcol), pf[0], pf[1], pf[2]);
-        }
-        if (!inside) {
-            float px = left - 40, py = bottom;
-            line(c, rgb(40, 40, 60), px - 8, py, px - 4, py - 40, 7);
-            line(c, rgb(40, 40, 60), px + 8, py, px + 4, py - 40, 7);
-            rrect(c, rgb(50, 120, 205), px - 14, py - 88, 28, 52, 8);
-            circle(c, rgb(232, 192, 152), px, py - 102, 15);
-        }
     }
 
     float carLeft, carTop, carW, carH;
@@ -754,6 +773,11 @@ final class GameView extends View implements Choreographer.FrameCallback {
             case "rally": return rgb(30, 80, 200);
             case "monster": return rgb(120, 40, 170);
             case "supercar": return rgb(255, 120, 0);
+            case "roadster": return rgb(20, 130, 130);
+            case "buggy": return rgb(235, 180, 30);
+            case "drift": return rgb(240, 240, 240);
+            case "hyper_ev": return rgb(60, 60, 90);
+            case "hypercar": return rgb(200, 0, 40);
             default: return rgb(205, 45, 45);
         }
     }
@@ -777,7 +801,7 @@ final class GameView extends View implements Choreographer.FrameCallback {
         Game.Run g = game.g;
         float k = carW / 280f;
         if (g.turbo > 0) {
-            for (float[] e : exhaust(v.id)) {
+            for (float[] e : exhaust(Data.base(v.id))) {
                 float fx = carLeft + e[0] * k, fy = carTop + e[1] * k, ln = 18 + rng.nextFloat() * 16;
                 poly(c, rgb(255, 150, 30), fx - 8, fy, fx + 8, fy, fx, fy + ln);
                 poly(c, rgb(255, 240, 120), fx - 4, fy, fx + 4, fy, fx, fy + ln * 0.6f);
@@ -792,7 +816,7 @@ final class GameView extends View implements Choreographer.FrameCallback {
             }
         }
         if (g.nitrous > 0) {
-            float[][] exs = exhaust(v.id);
+            float[][] exs = exhaust(Data.base(v.id));
             if (exs.length == 0) exs = new float[][]{{140, 150}};
             for (float[] e : exs) {
                 float fx = carLeft + e[0] * k, fy = carTop + e[1] * k, ln = 30 + rng.nextFloat() * 22;
@@ -822,7 +846,7 @@ final class GameView extends View implements Choreographer.FrameCallback {
         label(c, Long.toString(Math.round(g.carSpeed * 3.6)), 52, 0xFFFFFFFF, 14, 46, Paint.Align.LEFT);
         label(c, "km/h", 22, rgb(200, 200, 200), 96, 30, Paint.Align.LEFT);
         label(c, "Gear " + (g.vehicle().electric ? "E" : Integer.toString(r.gear + 1)), 22, rgb(200, 200, 200), 96, 52, Paint.Align.LEFT);
-        label(c, (g.trial ? "Time trial: " + g.stage.name + "  " + String.format(java.util.Locale.US, "%.1fs", r.time)
+        label(c, (g.evC >= 0 ? "Career: " + Data.CAREER[g.evC][g.evE].name : g.trial ? "Time trial: " + g.stage.name + "  " + String.format(java.util.Locale.US, "%.1fs", r.time)
             : "Stage " + (g.stageI + 1) + ": " + g.stage.name), 30, Game.YELLOW, vw / 2, 26, Paint.Align.CENTER);
         float frac = (float) Game.clamp(g.carZ / g.stage.len, 0, 1);
         rrect(c, rgb(70, 70, 70), vw / 2 - 160, 36, 320, 12, 6);
@@ -830,6 +854,7 @@ final class GameView extends View implements Choreographer.FrameCallback {
         label(c, "Cash " + g.cash, 30, rgb(120, 255, 140), vw - 250, 26, Paint.Align.LEFT);
         String info = "Coins " + r.coins + "  Pups " + r.puppies + (g.stage.cones > 0 ? "  Cones " + r.cones : "")
             + (g.stage.targets > 0 ? "  Hits " + r.targets : "")
+            + (g.rivals.isEmpty() ? "" : "  Pos " + r.pos + "/" + (g.rivals.size() + 1))
             + (g.timeLimit > 0 ? "  " + Math.max(0, Math.round(g.timeLimit - r.time)) + "s" : "");
         label(c, info, 20, 0xFFFFFFFF, vw - 250, 50, Paint.Align.LEFT);
         float y = 84;

@@ -23,7 +23,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 APP = "See by Ear"
-VERSION = "3.8.0"
+VERSION = "3.9.0"
 SR = 48000
 CHUNK = 2048
 TWO_PI = 2 * math.pi

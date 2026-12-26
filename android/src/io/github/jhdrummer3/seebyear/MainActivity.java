@@ -23,6 +23,9 @@ import android.view.WindowManager;
 import android.view.accessibility.AccessibilityManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
+import android.widget.EditText;
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
@@ -186,6 +189,11 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
     @Override public void pop(String text, int color) { view.pop(text, color); }
     @Override public void crashFlash() { view.crashFlash(); }
     @Override public void boom(double z, double x) { view.boom(z, x); }
+    @Override public SharedPreferences profilePrefs(int slot) {
+        return getSharedPreferences(slot == 1 ? "see-by-ear" : "see-by-ear-p" + slot, MODE_PRIVATE);
+    }
+    int menuArg;      // which chapter or profile slot a menu is about
+    int deleteArmed;
     @Override public void stateChanged() { runOnUiThread(this::refreshControls); }
 
     // ------------------------------------------------------------ lifecycle
@@ -284,7 +292,7 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
             case "ready": if (!g.g.inCar) g.toggleInOut(); else if (g.g.engineOn) g.startRace(); else g.toggleEngine(); break;
             case "driving": if (g.g.engineOn || g.g.crankUntil > 0) g.fire(); else g.toggleEngine(); break;
             case "range": g.rangeFire(); break;
-            case "result": startStage(!g.trial && g.resultOk && g.stageI < Data.STAGES.length - 1 ? g.stageI + 1 : g.stageI, g.trial); return;
+            case "result": replay(true); return;
             default: return;
         }
         refreshControls();
@@ -436,6 +444,104 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
                 }
                 break;
             }
+            case "mods": {
+                Data.Vehicle v = g.vehicle();
+                title = heading("Mods for the " + v.name);
+                menuBox.addView(title);
+                menuBox.addView(line("You have " + g.cash + " cash. Buy a part once, then put it on or take it off for free."));
+                java.util.Map<String, String> have = g.mods.get(v.id);
+                for (Data.Mod m : Data.MODS) {
+                    String st = have == null ? null : have.get(m.id);
+                    String text;
+                    if (m.engine && v.electric) text = m.name + ": not for electric vehicles.";
+                    else if ("on".equals(st)) text = m.name + ", on. Press to take it off. " + m.desc;
+                    else if ("off".equals(st)) text = m.name + ", off. Press to put it back on, for free. " + m.desc;
+                    else text = m.name + ", " + m.price + " cash. " + m.desc;
+                    final int idx = menuBox.getChildCount();
+                    menuBox.addView(button(text, x -> { say(g.useMod(m)); showMenu("mods"); focusIndex(idx); }));
+                }
+                menuBox.addView(button("Back", x -> back()));
+                break;
+            }
+            case "career": {
+                title = heading("Career");
+                menuBox.addView(title);
+                menuBox.addView(line("Win every event in a chapter to open the next one and win a big bonus."));
+                for (int c = 0; c < Data.CAREER.length; c++) {
+                    final int cc = c;
+                    int done = 0;
+                    for (int e = 0; e < Data.CAREER[c].length; e++) if (g.career.contains(Game.careerKey(c, e))) done++;
+                    if (!g.chapterOpen(c)) {
+                        menuBox.addView(button("Chapter " + (c + 1) + ", " + Data.CHAPTERS[c] + ". Locked: finish chapter " + c + " first.",
+                            x -> say("Finish every event in chapter " + cc + " first.")));
+                        continue;
+                    }
+                    menuBox.addView(button("Chapter " + (c + 1) + ", " + Data.CHAPTERS[c] + ". " + done + " of " + Data.CAREER[c].length
+                        + " events done. Finishing it pays a " + Data.CHAPTER_BONUS[c] + " cash bonus.", x -> { menuArg = cc; openMenu("chapter"); }));
+                }
+                menuBox.addView(button("Back", x -> back()));
+                break;
+            }
+            case "chapter": {
+                int c = menuArg;
+                title = heading("Chapter " + (c + 1) + ", " + Data.CHAPTERS[c]);
+                menuBox.addView(title);
+                for (int e = 0; e < Data.CAREER[c].length; e++) {
+                    final int ee = e;
+                    Data.Event ev = Data.CAREER[c][e];
+                    boolean done = g.career.contains(Game.careerKey(c, e));
+                    menuBox.addView(button("Event " + (e + 1) + ", " + ev.name + ". " + g.eventGoal(ev) + " "
+                        + (done ? "Done. Playing again pays " + ev.cash / 4 + " cash." : "Pays " + ev.cash + " cash."), x -> startEvent(c, ee)));
+                }
+                menuBox.addView(button("Back", x -> back()));
+                break;
+            }
+            case "missions":
+                title = heading("Missions");
+                menuBox.addView(title);
+                menuBox.addView(line(g.missions.size() + " of " + Data.MISSIONS.length + " done. Each one pays cash once."));
+                for (String[] m : Data.MISSIONS)
+                    menuBox.addView(line((g.missions.contains(m[0]) ? "Done: " : "To do: ") + m[1] + ". " + m[2] + " Pays " + m[3] + " cash."));
+                menuBox.addView(button("Back", x -> back()));
+                break;
+            case "profiles": {
+                title = heading("Profiles");
+                menuBox.addView(title);
+                menuBox.addView(line("Up to " + Data.MAX_PROFILES + " people can each have their own cash, vehicles and progress."));
+                for (int n = 1; n <= Data.MAX_PROFILES; n++) {
+                    final int nn = n;
+                    String pname = g.profileNames[n];
+                    if (pname == null) {
+                        menuBox.addView(button("Slot " + n + ": empty. Press to make a new profile.", x -> {
+                            g.newProfile(nn);
+                            renameDialog(nn, true);
+                        }));
+                    } else {
+                        menuBox.addView(button("Slot " + n + ": " + pname + ". " + g.profileSummary(n) + (n == g.profileActive ? " Playing now." : ""),
+                            x -> { menuArg = nn; deleteArmed = 0; openMenu("slot"); }));
+                    }
+                }
+                menuBox.addView(button("Back", x -> back()));
+                break;
+            }
+            case "slot": {
+                int n = menuArg;
+                String pname = g.profileNames[n];
+                title = heading("Slot " + n + ": " + pname);
+                menuBox.addView(title);
+                if (n != g.profileActive) menuBox.addView(button("Play as " + pname + ".", x -> {
+                    g.switchProfile(n); g.a.cash(); menuStack.clear(); showMenu("main");
+                    say("You are playing as " + g.profileName() + ", with " + g.cash + " cash. Main menu.");
+                }));
+                menuBox.addView(button("Rename " + pname + ".", x -> renameDialog(n, false)));
+                if (n == g.profileActive) menuBox.addView(line("You are playing as this profile, so it cannot be deleted. Switch to another one first."));
+                else menuBox.addView(button("Delete " + pname + ". Press twice to delete.", x -> {
+                    if (deleteArmed != n) { deleteArmed = n; say("Press again to delete " + pname + " and all their progress."); return; }
+                    g.deleteProfile(n); g.a.denied(); back(); say(pname + " is deleted.");
+                }));
+                menuBox.addView(button("Back", x -> back()));
+                break;
+            }
             case "trials": {
                 title = heading("Time trials");
                 menuBox.addView(title);
@@ -530,7 +636,14 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
                 menuBox.addView(button("Garage. You are driving the " + g.vehicle().name + ".", x -> openMenu("garage")));
                 menuBox.addView(button("Shop. You have " + g.cash + " cash.", x -> openMenu("shop")));
                 menuBox.addView(button("Upgrades for the " + g.vehicle().name, x -> openMenu("upgrades")));
+                menuBox.addView(button("Mods for the " + g.vehicle().name + ": bigger engine, turbo, exhaust and more. "
+                    + g.modsOn(g.vehicleId).size() + " on.", x -> openMenu("mods")));
+                int total = 0;
+                for (Data.Event[] ch : Data.CAREER) total += ch.length;
+                menuBox.addView(button("Career, " + g.career.size() + " of " + total + " events done.", x -> openMenu("career")));
+                menuBox.addView(button("Missions, " + g.missions.size() + " of " + Data.MISSIONS.length + " done.", x -> openMenu("missions")));
                 menuBox.addView(button("Achievements, " + g.achievements.size() + " of " + Data.ACHIEVEMENTS.length, x -> openMenu("achievements")));
+                menuBox.addView(button("Profiles. You are playing as " + g.profileName() + ".", x -> openMenu("profiles")));
                 menuBox.addView(button("Settings", x -> openMenu("settings")));
                 menuBox.addView(button("How to play", x -> openMenu("help")));
                 menuBox.addView(button("Quit", x -> finish()));
@@ -591,6 +704,46 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
         game.setupStage(i, trial);
     }
 
+    void startEvent(int c, int e) {
+        menuScroll.setVisibility(View.GONE);
+        view.shownVehicle = null;
+        view.booms.clear();
+        game.startEvent(c, e);
+    }
+
+    void replay(boolean next) {
+        menuScroll.setVisibility(View.GONE);
+        view.booms.clear();
+        game.replay(next);
+    }
+
+    /** Type a name for a profile, with the phone's keyboard. */
+    void renameDialog(int n, boolean fresh) {
+        EditText field = new EditText(this);
+        field.setSingleLine(true);
+        field.setText(game.profileNames[n]);
+        field.selectAll();
+        field.setContentDescription("Profile name");
+        new AlertDialog.Builder(this)
+            .setTitle(fresh ? "Name the new profile" : "Rename the profile")
+            .setView(field)
+            .setPositiveButton("Save", (d, w) -> {
+                String t = field.getText().toString().trim();
+                if (!t.isEmpty()) game.profileNames[n] = t.length() > 30 ? t.substring(0, 30) : t;
+                game.save();
+                menuStack.clear();
+                showMenu("main");
+                say((fresh ? "You are playing as " : "The profile is called ") + game.profileNames[n] + ". Main menu.");
+            })
+            .setNegativeButton("Cancel", (d, w) -> {
+                menuStack.clear();
+                showMenu("main");
+                say((fresh ? "You are playing as " : "Kept the name ") + game.profileNames[n] + ". Main menu.");
+            })
+            .show();
+        field.requestFocus();
+    }
+
     void startRange() {
         menuScroll.setVisibility(View.GONE);
         view.shownVehicle = null;
@@ -623,8 +776,9 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
             return;
         }
         if (st.equals("result")) {
-            if (!g.trial && g.resultOk && g.stageI < Data.STAGES.length - 1) controls.addView(control("Next stage", x -> startStage(g.stageI + 1)));
-            controls.addView(control("Play again", x -> startStage(g.stageI, g.trial)));
+            if (g.evC >= 0 && g.resultOk && g.evE + 1 < Data.CAREER[g.evC].length) controls.addView(control("Next event", x -> replay(true)));
+            else if (g.evC < 0 && !g.trial && g.resultOk && g.stageI < Data.STAGES.length - 1) controls.addView(control("Next stage", x -> replay(true)));
+            controls.addView(control("Play again", x -> replay(false)));
             controls.addView(control("Menu", x -> toMenu()));
             return;
         }
@@ -708,10 +862,10 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
                 case KeyEvent.KEYCODE_O: say(game.stage.goal); return true;
                 case KeyEvent.KEYCODE_H: say("Arrows steer. Down brakes. F shoots. N fires nitrous. S status. P pauses. Control stops speech. Tab repeats. Escape goes back to the menu."); return true;
                 case KeyEvent.KEYCODE_P: case KeyEvent.KEYCODE_SPACE: game.pause(st.equals("driving")); return true;
-                case KeyEvent.KEYCODE_R: if (st.equals("result")) startStage(game.stageI, game.trial); return true;
+                case KeyEvent.KEYCODE_R: if (st.equals("result")) replay(false); return true;
                 case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER:
                     if (st.equals("ready")) game.startRace();
-                    else if (st.equals("result")) startStage(!game.trial && game.resultOk && game.stageI < Data.STAGES.length - 1 ? game.stageI + 1 : game.stageI, game.trial);
+                    else if (st.equals("result")) replay(true);
                     return true;
                 case KeyEvent.KEYCODE_ESCAPE: toMenu(); return true;
                 default: break;

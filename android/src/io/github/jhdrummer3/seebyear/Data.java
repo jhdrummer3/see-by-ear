@@ -97,9 +97,106 @@ final class Data {
             false, 4, 0.12, 1000, 8500, 6, 230, 1.15, 1.6, 1.35, 1.6, 1.3),
         new Vehicle("monster", "Monster Truck", 1800, "Giant tires and a huge supercharged V8. Cones and gravel barely slow it down.",
             false, 8, 0.5, 600, 5000, 3, 80, 1.05, 1.1, 0.9, 1.3, 3.0),
-        new Vehicle("supercar", "Supercar", 3000, "A smooth V12 that howls all the way to 9500. The fastest vehicle in the game.",
+        new Vehicle("supercar", "Supercar", 3000, "A smooth V12 that howls all the way to 9500.",
             false, 12, 0.03, 1000, 9500, 7, 330, 1.45, 2.1, 1.35, 1.5, 1.0),
+        new Vehicle("roadster", "Classic Roadster", 800, "An old open top 4 cylinder with a happy, raspy little engine. Light and nimble.",
+            false, 4, 0.2, 800, 6000, 4, 150, 1.05, 1.1, 1.25, 1.05, 0.9),
+        new Vehicle("buggy", "Off-road Buggy", 1200, "A rattly 4 cylinder buggy with long legs. Gravel and cones hardly slow it down.",
+            false, 4, 0.3, 900, 7000, 5, 190, 1.05, 1.4, 1.2, 1.3, 2.0),
+        new Vehicle("drift", "Drift Coupe", 1600, "A turbo 6 cylinder coupe made to slide. The sharpest steering of any car.",
+            false, 6, 0.15, 900, 8500, 6, 250, 1.2, 1.5, 1.45, 1.1, 1.0),
+        new Vehicle("hyper_ev", "Electric Hypercar", 5000, "Four electric motors. Silent, and it leaps forward faster than anything else.",
+            true, 0, 0, 0, 0, 1, 0, 1.5, 3.0, 1.4, 1.6, 1.0),
+        new Vehicle("hypercar", "Hypercar", 8000, "A V10 that shrieks to 10500. The fastest vehicle in the game.",
+            false, 10, 0.05, 1100, 10500, 7, 380, 1.6, 2.4, 1.4, 1.7, 1.1),
     };
+
+    /** New vehicles are drawn with the shape of an older one, in their own colour. */
+    static String base(String id) {
+        switch (id) {
+            case "roadster": return "hatch";
+            case "buggy": return "rally";
+            case "drift": return "sports";
+            case "hyper_ev": return "electric";
+            case "hypercar": return "supercar";
+            default: return id;
+        }
+    }
+
+    // Mods: parts bought once for a vehicle, then put on or taken off for free.
+    // id, name, price, engine part (1) or not, exclusive group, top, accel, steer, tough, description
+    static final class Mod {
+        final String id, name, group, desc;
+        final int price;
+        final boolean engine;
+        final double top, accel, steer, tough;
+        Mod(String id, String name, int price, boolean engine, String group, double top, double accel, double steer, double tough, String desc) {
+            this.id = id; this.name = name; this.price = price; this.engine = engine; this.group = group;
+            this.top = top; this.accel = accel; this.steer = steer; this.tough = tough; this.desc = desc;
+        }
+    }
+    static final Mod[] MODS = {
+        new Mod("big_engine", "Bigger engine", 600, true, "", 0.08, 0.2, 0, 0,
+            "8 percent more top speed and 20 percent quicker speed up. A deeper, louder engine."),
+        new Mod("turbo", "Turbocharger", 900, true, "boost", 0.06, 0.3, 0, 0,
+            "6 percent more top speed and 30 percent quicker speed up. It whistles as it spools up, and goes pssh when you shift."),
+        new Mod("supercharger", "Supercharger", 1000, true, "boost", 0.05, 0.35, 0, 0,
+            "5 percent more top speed and 35 percent quicker speed up. A whine that rises with the engine. You can have a turbocharger or a supercharger, not both."),
+        new Mod("exhaust", "Sport exhaust", 350, true, "", 0.03, 0, 0, 0,
+            "3 percent more top speed. A louder, rougher exhaust that pops and crackles when you shift."),
+        new Mod("gearbox", "Racing gearbox", 500, false, "", 0, 0.1, 0, 0, "Faster gear changes and 10 percent quicker speed up."),
+        new Mod("lightweight", "Lightweight body", 700, false, "", 0, 0.15, 0.1, -0.15,
+            "15 percent quicker speed up and 10 percent sharper steering, but cones slow you down more."),
+        new Mod("brakes", "Racing brakes", 300, false, "", 0, 0, 0, 0, "Stops much faster when you brake."),
+        new Mod("suspension", "Off-road suspension", 450, false, "", 0, 0, 0, 0, "Keeps much more speed off the road and on gravel."),
+        new Mod("armor", "Armor plating", 800, false, "", 0, 0, 0, 0, "The first bomb in each race only slows you down instead of crashing you."),
+    };
+    static Mod mod(String id) { for (Mod m : MODS) if (m.id.equals(id)) return m; return null; }
+
+    // Career: chapters of events. kind: race, coins, clean, shoot or time.
+    static final class Event {
+        final String name, kind;
+        final int stage, place, rivals, target, cash;
+        final double skill;
+        Event(String name, int stage, String kind, int place, int rivals, double skill, int target, int cash) {
+            this.name = name; this.stage = stage; this.kind = kind; this.place = place; this.rivals = rivals;
+            this.skill = skill; this.target = target; this.cash = cash;
+        }
+    }
+    static Event race(String n, int st, int place, double skill, int cash) { return new Event(n, st, "race", place, 3, skill, 0, cash); }
+    static Event goal(String n, int st, String kind, int target, int cash) { return new Event(n, st, kind, 0, 0, 0, target, cash); }
+    static final String[] CHAPTERS = {"Rookie", "Street", "Pro", "Legend"};
+    static final int[] CHAPTER_BONUS = {500, 1000, 2000, 5000};
+    static final Event[][] CAREER = {
+        {race("First rivals", 0, 3, 0.82, 150), goal("Coin dash", 2, "coins", 6, 120), goal("Clean lap", 1, "clean", 0, 150),
+         race("Country showdown", 1, 1, 0.88, 250)},
+        {race("Cone weaver", 3, 2, 0.92, 300), goal("Bomb squad", 5, "shoot", 4, 300), goal("Against the clock", 2, "time", 1, 300),
+         race("Night street race", 4, 1, 0.96, 450)},
+        {race("Desert duel", 5, 1, 1.0, 550), goal("Marksman", 6, "shoot", 8, 500), goal("Mountain clean run", 7, "clean", 0, 550),
+         race("Bomb alley brawl", 8, 1, 1.03, 700)},
+        {goal("Golden mountain", 7, "time", 0, 800), race("King of the mountain", 7, 1, 1.06, 900),
+         goal("Demolition expert", 8, "shoot", 10, 800), race("Final showdown", 9, 1, 1.1, 1500)},
+    };
+    static final String[] RIVAL_NAMES = {"Ace", "Blaze", "Viper", "Nova", "Diesel", "Ghost", "Jet", "Rocket", "Storm", "Flash", "Tank", "Comet"};
+
+    static final String[][] MISSIONS = {
+        {"coin_collector", "Coin Collector", "Collect 8 coins in one race.", "150"},
+        {"bomb_disposal", "Bomb Disposal", "Shoot 4 bombs in one race.", "200"},
+        {"sharp_eye", "Sharp Eye", "Hit 8 targets in one race.", "250"},
+        {"speed_trap", "Speed Trap", "Reach 180 kilometers an hour.", "250"},
+        {"nitro_junkie", "Nitro Junkie", "Fire 3 nitrous bottles in one race.", "150"},
+        {"puppy_pal", "Puppy Pal", "Help 3 puppies cross in one race.", "150"},
+        {"flawless_finale", "Flawless Finale", "Pass the Grand finale without crashing.", "400"},
+        {"first_win", "First Win", "Win a career race.", "200"},
+        {"podium_regular", "Podium Regular", "Finish in the top 3 in 5 career races.", "300"},
+        {"mechanic", "Mechanic", "Put on 3 mods.", "150"},
+        {"gold_standard", "Gold Standard", "Win gold in 3 time trials.", "400"},
+        {"marathon", "Marathon", "Drive 25 kilometers in total.", "200"},
+        {"range_ace", "Range Ace", "Score 20 in the shooting range.", "250"},
+        {"full_garage", "Full Garage", "Own 8 vehicles.", "500"},
+        {"rookie_graduate", "Rookie Graduate", "Finish the Rookie chapter of the career.", "300"},
+    };
+    static final int MAX_PROFILES = 4;
 
     static Vehicle vehicle(String id) {
         for (Vehicle v : VEHICLES) if (v.id.equals(id)) return v;
@@ -198,6 +295,10 @@ final class Data {
         "Touch screen steering: choose it in Settings, under Steering. Two big buttons cover the screen: the left half steers left and the right half steers right. Hold one down to steer. With TalkBack, touch the side you want and double tap, or keep your finger on it and tap with a second finger. Each tap steers a little.",
         "Touch gestures when TalkBack is off: swipe up does the next step, like get in, start the engine, start the race, then fire nitrous. Tap with two fingers to shoot.",
         "In Settings you can turn the room echo, bombs, targets, nitrous bottles on the road and aim help on or off.",
+        "Career: four chapters, Rookie, Street, Pro and Legend, with four events each. Some are races against rivals. You hear each rival's engine from where they are: ahead of you it is clear, behind you it is muffled, and it pans to their side. The game tells you when you pass someone or they pass you, and Status tells your place. Press Fire to shoot a rival ahead of you and slow them down. Other events ask you to collect coins, shoot, drive a clean run or beat a time. Finishing a chapter pays a big bonus and opens the next one.",
+        "Missions are goals that pay cash once, like shooting 4 bombs in one race.",
+        "Mods change your vehicle: a bigger engine, a turbocharger or supercharger, a sport exhaust, a racing gearbox, a lightweight body, racing brakes, off-road suspension and armor plating. Buy a part once, then put it on or take it off for free. The turbo whistles and goes pssh when you shift, the supercharger whines, and the exhaust pops.",
+        "Profiles: up to 4 people can each have their own name, cash, vehicles and progress. Choose Profiles on the main menu.",
         "You can press Engine at any time to turn the engine off or on. With the engine off you slow down and stop. Press Get out when you are stopped.",
         "Brake slows you down. With TalkBack on, double tap Brake to hold it, and again to let go.",
         "If you drift toward the edge of the road, you hear the edge sound on that side. Steer away from it.",
