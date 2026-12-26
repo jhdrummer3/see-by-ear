@@ -100,8 +100,6 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
         });
         root.addView(joystick, new FrameLayout.LayoutParams(plp));
         joystick.setVisibility(View.GONE);
-        // On the phone you always start in your vehicle with the engine running.
-        game.quickStart = "on";
 
         menuScroll = new ScrollView(this);
         menuBox = new LinearLayout(this);
@@ -123,9 +121,10 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
         tts = new TextToSpeech(this, status -> {
             ttsReady = status == TextToSpeech.SUCCESS;
             if (ttsReady) { tts.setLanguage(Locale.getDefault()); tts.setSpeechRate((float) game.rate); }
-            say("See by Ear. A driving game you play with your ears. You have " + game.cash + " cash.");
+            say("See by Ear. A driving game you play with your ears. You have " + game.cash + " cash."
+                + (menuName.equals("launch") ? " Are you playing on a phone or a computer?" : ""));
         });
-        showMenu("main");
+        showMenu(game.askDevice.equals("on") ? "launch" : "main");
     }
 
     void applyOrientation() {
@@ -247,7 +246,7 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
     @Override public void onAccuracyChanged(Sensor s, int a) { }
 
     void updateSteer() {
-        double tilt = game.steer.startsWith("tilt") ? tiltSteer : 0;
+        double tilt = game.steer.startsWith("tilt") && game.isPhone() ? tiltSteer : 0;
         double s = keySteer != 0 ? keySteer : (padSteer != 0 ? padSteer : (touchSteer != 0 ? touchSteer : tilt));
         game.steerIn = s;
     }
@@ -473,7 +472,10 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
                 settingButton("Game speech", Data.SPEECH, () -> g.speech, v -> g.speech = v);
                 settingButton("Phone voice speed", Data.RATE, () -> num(g.rate), v -> g.rate = Double.parseDouble(v));
                 settingButton("Screen direction", Data.ORIENTATION, () -> g.orientation, v -> { g.orientation = v; applyOrientation(); });
-                settingButton("Steering", Data.STEER, () -> g.steer, v -> g.steer = v);
+                settingButton("Playing on", Data.DEVICE, () -> g.device, v -> g.device = v);
+                settingButton("Ask phone or computer at launch", Data.YESNO, () -> g.askDevice, v -> g.askDevice = v);
+                settingButton("Steering on the phone", Data.STEER, () -> g.steer, v -> g.steer = v);
+                settingButton("Quick start on the computer", Data.QUICK, () -> g.quickStart, v -> g.quickStart = v);
                 settingButton("Room echo", Data.ECHO, () -> g.echo, v -> { g.echo = v; synth.echo = v.equals("on"); synth.doorClose(0); });
                 settingButton("Bombs on the road", Data.ONOFF, () -> g.bombsOpt, v -> g.bombsOpt = v);
                 settingButton("Targets on the road", Data.ONOFF, () -> g.targetsOpt, v -> g.targetsOpt = v);
@@ -485,6 +487,14 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
                     say("Tilt the phone left and right. I will say left, right or straight for 8 seconds.");
                 }));
                 menuBox.addView(button("Back", x -> back()));
+                break;
+            case "launch":
+                title = heading("Where are you playing?");
+                menuBox.addView(title);
+                menuBox.addView(button("Phone. Touch controls: the joystick steers, tap to start the race and to shoot. "
+                    + "You start in your vehicle with the engine running.", x -> chooseDevice("phone")));
+                menuBox.addView(button("Computer. Keyboard controls: arrow keys steer, E gets in, I starts the engine, "
+                    + "Enter starts the race, F shoots.", x -> chooseDevice("computer")));
                 break;
             case "help":
                 title = heading("How to play");
@@ -526,6 +536,15 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
             title.post(() -> title.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null));
             if (!talkBack()) say(title.getText().toString());
         }
+    }
+
+    void chooseDevice(String d) {
+        game.device = d;
+        game.save();
+        menuStack.clear();
+        showMenu("main");
+        say((d.equals("phone") ? "Phone." : "Computer.") + " You can change this in Settings. Main menu.");
+        focusIndex(2);
     }
 
     void focusIndex(int i) {
@@ -582,8 +601,8 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
         controls.removeAllViews();
         Game g = game;
         String st = g.state;
-        boolean padOn = g.steer.equals("touch") && !st.equals("menu") && !st.equals("result") && !(st.equals("range") && g.rng.done);
-        boolean joyOn = g.steer.equals("joystick") && !st.equals("menu") && !st.equals("result") && !(st.equals("range") && g.rng.done);
+        boolean padOn = g.isPhone() && g.steer.equals("touch") && !st.equals("menu") && !st.equals("result") && !(st.equals("range") && g.rng.done);
+        boolean joyOn = g.isPhone() && g.steer.equals("joystick") && !st.equals("menu") && !st.equals("result") && !(st.equals("range") && g.rng.done);
         pad.setVisibility(padOn ? View.VISIBLE : View.GONE);
         joystick.setVisibility(joyOn ? View.VISIBLE : View.GONE);
         if (!padOn && !joyOn) { touchSteer = 0; updateSteer(); }
@@ -601,6 +620,11 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
             controls.addView(control("Play again", x -> startStage(g.stageI, g.trial)));
             controls.addView(control("Menu", x -> toMenu()));
             return;
+        }
+        if (!g.isPhone()) {
+            boolean bike = g.isBike();
+            controls.addView(control(g.g.inCar ? (bike ? "Get off" : "Get out") : (bike ? "Get on" : "Get in"), x -> g.toggleInOut()));
+            controls.addView(control(g.g.engineOn ? "Engine off" : "Engine on", x -> g.toggleEngine()));
         }
         if (st.equals("ready")) controls.addView(control("Start race", x -> g.startRace()));
         if (st.equals("driving") || st.equals("countdown")) {
@@ -672,6 +696,8 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
             if (!down || e.getRepeatCount() > 0) return super.dispatchKeyEvent(e);
             switch (k) {
                 case KeyEvent.KEYCODE_F: game.fire(); return true;
+                case KeyEvent.KEYCODE_E: if (!game.isPhone()) game.toggleInOut(); return true;
+                case KeyEvent.KEYCODE_I: if (!game.isPhone()) game.toggleEngine(); return true;
                 case KeyEvent.KEYCODE_N: game.fireNitrous(); return true;
                 case KeyEvent.KEYCODE_S: say(st.equals("ready") ? game.stage.goal : game.status()); return true;
                 case KeyEvent.KEYCODE_O: say(game.stage.goal); return true;
@@ -746,6 +772,7 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
     @Override public void onBackPressed() {
         if (!game.state.equals("menu")) { toMenu(); return; }
         if (!menuStack.isEmpty()) { back(); return; }
+        if (menuName.equals("launch")) { showMenu("main"); say("Main menu."); return; }
         long t = System.currentTimeMillis();
         if (t - backAt < 3000) { finish(); return; }
         backAt = t;

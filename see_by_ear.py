@@ -23,7 +23,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 APP = "See by Ear"
-VERSION = "3.2.0"
+VERSION = "3.3.0"
 SR = 48000
 CHUNK = 2048
 TWO_PI = 2 * math.pi
@@ -195,6 +195,9 @@ CHOICES = {
     "rate": [("reader", "Same as my screen reader"), (0, "Normal"), (35, "Fast"), (70, "Very fast"), (-30, "Slow")],
     "voice": [("reader", "Same as my screen reader"), ("default", "Speech Dispatcher default"), ("rhvoice", "RHVoice"),
               ("openevv", "OpenEVV"), ("espeak-ng", "eSpeak NG")],
+    "device": [("computer", "Computer, keyboard controls"),
+               ("phone", "Phone, touch controls with no getting in or starting the engine")],
+    "ask_device": [("on", "Yes"), ("off", "No")],
     "echo": [("on", "On, crashes, shots and doors echo as if outdoors"), ("off", "Off, every sound dry")],
     "bombs": [("on", "On"), ("off", "Off")],
     "targets": [("on", "On"), ("off", "Off")],
@@ -206,12 +209,13 @@ CHOICES = {
 SETTING_NAMES = {
     "difficulty": "Difficulty", "edge": "Edge of the road sound", "guide": "Guide ping from the middle of the road",
     "speed": "Speed control", "engine_vol": "Engine sound", "volume": "Game volume", "rate": "Speech speed", "voice": "Game voice",
+    "device": "Playing on", "ask_device": "Ask phone or computer at launch",
     "echo": "Room echo", "bombs": "Bombs on the road", "targets": "Targets on the road",
     "nitrous_road": "Nitrous bottles on the road", "aim_help": "Aim help", "quick_start": "Quick start",
 }
 DEFAULTS = dict(stage=0, edge="rumble", guide="soft", speed="auto", difficulty="easy", voice="reader",
                 engine_vol=1.0, volume=0.7, rate="reader", echo="on", bombs="on", targets="on", nitrous_road="on",
-                aim_help="on", quick_start="off")
+                aim_help="on", quick_start="off", device="computer", ask_device="on")
 PROGRESS = dict(cash=0, owned=["hatch"], vehicle="hatch", upgrades={}, achievements=[], passed=[],
                 total_coins=0, powerups=0, puppies=0, targets=0, bombs_shot=0, nitros=0, top_kmh=0,
                 distance=0.0, trials={}, range_best=0)
@@ -245,6 +249,7 @@ HELP_LINES = [
     "Achievements are special goals. Each one gives 50 cash.",
     "While driving: F shoots. N fires nitrous. S tells your speed, where you are and how far to go. O tells the goal. P or Space pauses. H tells the keys. Escape goes back to the menu.",
     "In menus: Up and Down move, Left and Right change a setting, Enter chooses, Escape goes back.",
+    "Phone or computer: the game asks when it starts, and you can change it in Settings under Playing on. On a phone, or a touch screen, you start in your vehicle with the engine running. Hold the left or right side of the screen to steer. Tap to start the race and to shoot. In menus, tap an item once to hear it and again to choose it. Before or after a race, hold your finger still for a second to go back to the menu.",
     "Difficulty is on the main menu: Easy, Medium or Hard. It starts on Easy. Hard pays the most cash.",
     "In Settings you can turn the room echo, bombs, targets, nitrous bottles on the road and aim help on or off.",
 ]
@@ -2018,6 +2023,7 @@ class View:
         show = 8
         first = clamp(m.i - show // 2, 0, max(0, len(m.items) - show))
         y = box.y + 52
+        self.item_rects = []
         for idx in range(first, min(len(m.items), first + show)):
             label = m.items[idx].text.split(". ")[0].rstrip(".")
             if self.f_med.size(label)[0] > box.w - 40:
@@ -2025,6 +2031,7 @@ class View:
                     label = label[:-1]
                 label += "..."
             r = pygame.Rect(box.x + 10, y - 2, box.w - 20, 34)
+            self.item_rects.append((r, idx))
             if idx == m.i:
                 pygame.draw.rect(s, YELLOW, r, border_radius=6)
                 self.text(s, label, self.f_med, (0, 0, 0), (r.x + 10, y + 2), shadow=False)
@@ -2048,6 +2055,11 @@ class View:
             self.text(s, line, self.f_small, (255, 255, 255), (20, y))
             y += 28
 
+    def to_view(self, pos):
+        """Turn a point in the window into a point on the game picture."""
+        k, ox, oy = getattr(self, "place", (1.0, 0, 0))
+        return (pos[0] - ox) / k, (pos[1] - oy) / k
+
     def present(self):
         scr = self.game.screen
         w, h = scr.get_size()
@@ -2056,11 +2068,13 @@ class View:
             self.shake -= 1 / 60
             sx, sy = random.randint(-8, 8), random.randint(-8, 8)
         if (w, h) == (VW, VH):
+            self.place = (1.0, 0, 0)
             scr.fill((0, 0, 0))
             scr.blit(self.surf, (sx, sy))
         else:
             k = min(w / VW, h / VH)
             size = (max(1, int(VW * k)), max(1, int(VH * k)))
+            self.place = (k, (w - size[0]) // 2, (h - size[1]) // 2)
             img = pygame.transform.smoothscale(self.surf, size)
             scr.fill((0, 0, 0))
             scr.blit(img, ((w - size[0]) // 2 + sx, (h - size[1]) // 2 + sy))
@@ -2101,6 +2115,9 @@ class Game:
         self.rng = None
         self.title = APP
         self.menus = [Menu("Main menu", self.main_items)]
+        if self.settings["ask_device"] == "on":
+            self.menus.append(Menu("Where are you playing?", self.launch_items))
+        self.touch = None
 
     # --- helpers
     def say(self, text):
@@ -2137,6 +2154,8 @@ class Game:
         return [
             Item(f"Play stage {s + 1}, {STAGES[s]['name']}.{passed} Left and Right arrows pick the stage.",
                  enter=lambda: self.setup_stage(self.settings["stage"]), change=self.change_stage),
+        ] + ([Item(f"Choose stage: {s + 1}, {STAGES[s]['name']}. Tap again for the next stage.",
+                    enter=self.next_stage_choice)] if self.phone() else []) + [
             Item("Time trials. Race a stage you have passed against the clock, for medals and cash.",
                  enter=lambda: self.open(Menu("Time trials", self.trial_items))),
             Item(f"Shooting range. Your best score is {p['range_best']}.", enter=self.setup_range),
@@ -2228,7 +2247,8 @@ class Game:
 
     def settings_items(self):
         items = []
-        for key in ("voice", "rate", "edge", "guide", "speed", "engine_vol", "volume", "echo", "quick_start",
+        for key in ("device", "ask_device", "voice", "rate", "edge", "guide", "speed", "engine_vol", "volume", "echo",
+                    "quick_start",
                     "bombs", "targets", "nitrous_road", "aim_help"):
             ch = (lambda step, key=key: self.change_setting(key, step))
             items.append(Item(f"{SETTING_NAMES[key]}: {self.choice_label(key)}", enter=lambda ch=ch: ch(1), change=ch))
@@ -2237,11 +2257,40 @@ class Game:
         items.append(Item("Back", enter=self.back))
         return items
 
+    def phone(self):
+        return self.settings["device"] == "phone"
+
+    def launch_items(self):
+        return [Item("Phone. Touch controls: hold the left or right side of the screen to steer, and tap to start the "
+                     "race and to shoot. You start in your vehicle with the engine running.",
+                     enter=lambda: self.choose_device("phone")),
+                Item("Computer. Keyboard controls: arrow keys steer, E gets in, I starts the engine, F shoots.",
+                     enter=lambda: self.choose_device("computer"))]
+
+    def choose_device(self, d):
+        self.settings["device"] = d
+        _save(config_path(), self.settings)
+        self.menus = self.menus[:1]
+        m = self.menus[0]
+        m.refresh()
+        self.audio.click()
+        tip = (" Tap an item once to hear it, and again to choose it." if d == "phone" else "")
+        self.say(f"{'Phone' if d == 'phone' else 'Computer'}. You can change this in Settings.{tip} Main menu. {m.item.text}")
+
     def help_items(self):
         return [Item(line) for line in HELP_LINES]
 
     # --- menu actions
     def open(self, menu, quiet_title=False):
+        build = menu.build
+
+        def with_back():   # every menu ends with Back, so touch players can always get out
+            items = build()
+            if not items or items[-1].text != "Back":
+                items.append(Item("Back", enter=self.back))
+            return items
+        menu.build = with_back
+        menu.items = with_back()
         self.menus.append(menu)
         first = menu.item
         self.say(first.text if quiet_title else f"{menu.title}. {first.text}")
@@ -2269,6 +2318,11 @@ class Game:
         self.say(f"{m.item.text.rstrip('.!')}. {m.i + 1} of {len(m.items)}.")
         if m.item.focus:
             m.item.focus()
+
+    def next_stage_choice(self):
+        self.change_stage(1)
+        st = self.settings["stage"]
+        self.say(f"Stage {st + 1}, {STAGES[st]['name']}.")
 
     def change_stage(self, step):
         self.settings["stage"] = (self.settings["stage"] + step) % len(STAGES)
@@ -2518,10 +2572,10 @@ class Game:
                       next_shot=0.0, top_kmh=0.0)
         nitro = (f" You have {bottles} nitrous {'bottle' if bottles == 1 else 'bottles'}. Press N to fire one."
                  if bottles else "")
-        if self.settings["quick_start"] == "on":
+        if self.settings["quick_start"] == "on" or self.phone():
             self.g.update(in_car=True, engine_on=True, eng_level=1.0)
             where = (f" You are {'on' if self.is_bike() else 'in'} your {v['name']} with the engine running. "
-                     "Press Enter to start the race.")
+                     + ("Tap the screen to start the race." if self.phone() else "Press Enter to start the race."))
         else:
             where = f" You are standing next to your {v['name']}. Press E to get in."
         if trial:
@@ -2567,8 +2621,75 @@ class Game:
 
     def held(self):
         k = pygame.key.get_pressed()
-        return dict(left=k[pygame.K_LEFT] or k[pygame.K_a], right=k[pygame.K_RIGHT] or k[pygame.K_d],
+        keys = dict(left=k[pygame.K_LEFT] or k[pygame.K_a], right=k[pygame.K_RIGHT] or k[pygame.K_d],
                     up=k[pygame.K_UP] or k[pygame.K_w], down=k[pygame.K_DOWN])
+        t = self.touch
+        if t and self.phone() and (self.now - t["t0"] > 0.12 or t["moved"]):
+            keys["left"] = keys["left"] or t["x"] < VW / 2
+            keys["right"] = keys["right"] or t["x"] >= VW / 2
+        return keys
+
+    # --- touch and mouse
+    def pointer(self, kind, pos):
+        """Touch or mouse: hold a side to steer, tap to act, tap menu items to hear and choose them,
+        and hold still for a second before or after a race to go back to the menu."""
+        x, y = self.view.to_view(pos)
+        if kind == "down":
+            self.touch = dict(x=x, y=y, x0=x, y0=y, t0=self.now, moved=False)
+            return
+        t = self.touch
+        if not t:
+            return
+        t["x"], t["y"] = x, y
+        if math.hypot(x - t["x0"], y - t["y0"]) > 25:
+            t["moved"] = True
+        if kind != "up":
+            return
+        self.touch = None
+        dur = self.now - t["t0"]
+        if t["moved"]:
+            return
+        if self.state == "menu":
+            if dur < 0.6:
+                self.menu_click(x, y)
+        elif dur >= 1.0 and self.state in ("ready", "result", "paused"):
+            self.to_menu("Main menu.")
+        elif dur < 0.3:
+            self.action()
+
+    def action(self):
+        """The one tap: start the race, shoot, go on after a result, or keep driving after a pause."""
+        s = self.state
+        if s == "ready":
+            if not self.g["in_car"]:
+                self.say(f"Get in your {self.vehicle()['name']} first. Press E.")
+            elif not self.g["engine_on"]:
+                self.say("Start the engine first. Press I.")
+            else:
+                self.start_countdown()
+        elif s == "driving":
+            self.fire()
+        elif s == "paused":
+            self.pause(False)
+        elif s == "range":
+            self.range_fire()
+        elif s == "result":
+            self.key(pygame.K_RETURN)
+
+    def menu_click(self, x, y):
+        m = self.menus[-1]
+        for rect, idx in getattr(self.view, "item_rects", []):
+            if rect.collidepoint(x, y):
+                # The first tap on an item reads it; a second tap on the same item chooses it.
+                if getattr(self, "tap_armed", None) == (id(m), idx) and idx == m.i:
+                    self.tap_armed = None
+                    self.menu_key(pygame.K_RETURN)
+                else:
+                    self.tap_armed = (id(m), idx)
+                    m.i = idx
+                    self.audio.click()
+                    self.say_item(m)
+                return
 
     def where(self):
         x = self.car["x"]
@@ -3392,9 +3513,9 @@ class Game:
         if k == pygame.K_o:
             self.say(self.stage["goal"])
             return
-        if s in ("ready", "countdown", "driving") and k == pygame.K_e:
+        if s in ("ready", "countdown", "driving") and k == pygame.K_e and not self.phone():
             self.toggle_in_out()
-        elif s in ("ready", "countdown", "driving") and k == pygame.K_i:
+        elif s in ("ready", "countdown", "driving") and k == pygame.K_i and not self.phone():
             self.toggle_engine()
         elif s == "ready" and k in (pygame.K_RETURN, pygame.K_KP_ENTER):
             if not self.g["in_car"]:
@@ -3477,9 +3598,14 @@ class Game:
     def run(self):
         clock = pygame.time.Clock()
         p = self.progress
-        self.say(f"{APP}. A driving game you play with your ears. You have {p['cash']} cash. "
-                 f"Use Up and Down arrows to move, Left and Right to change, and Enter to choose. "
-                 f"{self.menus[0].item.text}")
+        if len(self.menus) > 1:
+            self.say(f"{APP}. A driving game you play with your ears. You have {p['cash']} cash. "
+                     f"Are you playing on a phone or a computer? Use Up and Down arrows, or tap, then Enter, "
+                     f"or tap again. {self.menus[-1].item.text}")
+        else:
+            self.say(f"{APP}. A driving game you play with your ears. You have {p['cash']} cash. "
+                     f"Use Up and Down arrows to move, Left and Right to change, and Enter to choose. "
+                     f"{self.menus[0].item.text}")
         while self.running:
             dt = min(0.05, clock.tick(60) / 1000)
             for ev in pygame.event.get():
@@ -3487,6 +3613,12 @@ class Game:
                     self.quit()
                 elif ev.type == pygame.KEYDOWN:
                     self.key(ev.key)
+                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    self.pointer("down", ev.pos)
+                elif ev.type == pygame.MOUSEMOTION and ev.buttons[0]:
+                    self.pointer("move", ev.pos)
+                elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
+                    self.pointer("up", ev.pos)
                 elif ev.type == pygame.WINDOWFOCUSLOST:
                     self.pause(True)
             self.step(dt)

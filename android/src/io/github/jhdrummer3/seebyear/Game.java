@@ -32,6 +32,7 @@ final class Game {
 
     // settings
     int stageSetting;
+    String device, askDevice;
     String difficulty, edge, guide, speed, speech, tilt, orientation, steer, echo, bombsOpt, targetsOpt, nitrousRoad, aimHelp, quickStart;
     double engineVol, volume, rate;
 
@@ -125,6 +126,8 @@ final class Game {
         nitrousRoad = p.getString("nitrous_road", "on");
         aimHelp = p.getString("aim_help", "on");
         quickStart = p.getString("quick_start", "off");
+        device = p.getString("device", "phone");
+        askDevice = p.getString("ask_device", "on");
         orientation = p.getString("orientation", "landscape");
         engineVol = Double.parseDouble(p.getString("engine_vol", "1.0"));
         volume = Double.parseDouble(p.getString("volume", "0.7"));
@@ -185,6 +188,7 @@ final class Game {
             .putString("guide", guide).putString("speed", speed).putString("speech", speech).putString("tilt", tilt).putString("orientation", orientation)
             .putString("steer2", steer).putString("echo", echo).putString("bombs", bombsOpt).putString("targets", targetsOpt)
             .putString("nitrous_road", nitrousRoad).putString("aim_help", aimHelp).putString("quick_start", quickStart)
+            .putString("device", device).putString("ask_device", askDevice)
             .putString("engine_vol", Double.toString(engineVol)).putString("volume", Double.toString(volume))
             .putString("rate", Double.toString(rate))
             .putInt("cash", cash).putInt("total_coins", totalCoins).putInt("powerups", powerupsTotal)
@@ -215,6 +219,8 @@ final class Game {
         for (Data.Difficulty d : Data.DIFFICULTY) if (d.id.equals(difficulty)) return d;
         return Data.DIFFICULTY[0];
     }
+
+    boolean isPhone() { return device.equals("phone"); }
 
     boolean isBike() { return vehicleId.equals("motorcycle"); }
 
@@ -390,7 +396,7 @@ final class Game {
         state = "ready";
         String nitro = g.bottles > 0 ? " You have " + g.bottles + " nitrous " + (g.bottles == 1 ? "bottle" : "bottles") + ". Press Nitrous to fire one." : "";
         String where;
-        if (quickStart.equals("on")) {
+        if (quickStart.equals("on") || isPhone()) {
             g.inCar = true; g.engineOn = true; g.engLevel = 1;
             where = " You are " + (isBike() ? "on" : "in") + " your " + v.name + " with the engine running. Press Start race, or tap the screen.";
         } else where = " You are standing next to your " + v.name + ". Press Get in.";
