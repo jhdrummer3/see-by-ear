@@ -281,8 +281,8 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
     void action() {
         Game g = game;
         switch (g.state) {
-            case "ready": g.startRace(); break;
-            case "driving": g.fire(); break;
+            case "ready": if (g.g.engineOn) g.startRace(); else g.toggleEngine(); break;
+            case "driving": if (g.g.engineOn || g.g.crankUntil > 0) g.fire(); else g.toggleEngine(); break;
             case "range": g.rangeFire(); break;
             case "result": startStage(!g.trial && g.resultOk && g.stageI < Data.STAGES.length - 1 ? g.stageI + 1 : g.stageI, g.trial); return;
             default: return;
@@ -624,8 +624,8 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
         if (!g.isPhone()) {
             boolean bike = g.isBike();
             controls.addView(control(g.g.inCar ? (bike ? "Get off" : "Get out") : (bike ? "Get on" : "Get in"), x -> g.toggleInOut()));
-            controls.addView(control(g.g.engineOn ? "Engine off" : "Engine on", x -> g.toggleEngine()));
         }
+        controls.addView(control(g.g.engineOn ? "Engine off" : "Engine on", x -> g.toggleEngine()));
         if (st.equals("ready")) controls.addView(control("Start race", x -> g.startRace()));
         if (st.equals("driving") || st.equals("countdown")) {
             if (g.speed.equals("manual")) controls.addView(holdControl("Go", true));
@@ -697,7 +697,7 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
             switch (k) {
                 case KeyEvent.KEYCODE_F: game.fire(); return true;
                 case KeyEvent.KEYCODE_E: if (!game.isPhone()) game.toggleInOut(); return true;
-                case KeyEvent.KEYCODE_I: if (!game.isPhone()) game.toggleEngine(); return true;
+                case KeyEvent.KEYCODE_I: game.toggleEngine(); return true;
                 case KeyEvent.KEYCODE_N: game.fireNitrous(); return true;
                 case KeyEvent.KEYCODE_S: say(st.equals("ready") ? game.stage.goal : game.status()); return true;
                 case KeyEvent.KEYCODE_O: say(game.stage.goal); return true;

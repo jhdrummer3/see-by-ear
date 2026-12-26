@@ -23,7 +23,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 APP = "See by Ear"
-VERSION = "3.3.0"
+VERSION = "3.4.0"
 SR = 48000
 CHUNK = 2048
 TWO_PI = 2 * math.pi
@@ -249,7 +249,7 @@ HELP_LINES = [
     "Achievements are special goals. Each one gives 50 cash.",
     "While driving: F shoots. N fires nitrous. S tells your speed, where you are and how far to go. O tells the goal. P or Space pauses. H tells the keys. Escape goes back to the menu.",
     "In menus: Up and Down move, Left and Right change a setting, Enter chooses, Escape goes back.",
-    "Phone or computer: the game asks when it starts, and you can change it in Settings under Playing on. On a phone, or a touch screen, you start in your vehicle with the engine running. Hold the left or right side of the screen to steer. Tap to start the race and to shoot. In menus, tap an item once to hear it and again to choose it. Before or after a race, hold your finger still for a second to go back to the menu.",
+    "Phone or computer: the game asks when it starts, and you can change it in Settings under Playing on. On a phone, or a touch screen, you start in your vehicle with the engine running. Hold the left or right side of the screen to steer. Tap to start the race and to shoot. In menus, tap an item once to hear it and again to choose it. Before or after a race, hold your finger still for a second to go back to the menu. Press I to stop or start the engine; when it is off, a tap starts it again.",
     "Difficulty is on the main menu: Easy, Medium or Hard. It starts on Easy. Hard pays the most cash.",
     "In Settings you can turn the room echo, bombs, targets, nitrous bottles on the road and aim help on or off.",
 ]
@@ -2664,11 +2664,14 @@ class Game:
             if not self.g["in_car"]:
                 self.say(f"Get in your {self.vehicle()['name']} first. Press E.")
             elif not self.g["engine_on"]:
-                self.say("Start the engine first. Press I.")
+                self.toggle_engine()
             else:
                 self.start_countdown()
         elif s == "driving":
-            self.fire()
+            if self.g["engine_on"] or self.g["crank_until"]:
+                self.fire()
+            else:
+                self.toggle_engine()
         elif s == "paused":
             self.pause(False)
         elif s == "range":
@@ -2793,7 +2796,8 @@ class Game:
             g["engine_on"] = True
             g["flare"] = 1.0
             if self.state == "ready":
-                self.say("Engine running. Press Enter to start the race.")
+                self.say("Engine running. " + ("Tap the screen to start the race." if self.phone()
+                                               else "Press Enter to start the race."))
             else:
                 self.say("Engine running.")
 
@@ -3515,7 +3519,7 @@ class Game:
             return
         if s in ("ready", "countdown", "driving") and k == pygame.K_e and not self.phone():
             self.toggle_in_out()
-        elif s in ("ready", "countdown", "driving") and k == pygame.K_i and not self.phone():
+        elif s in ("ready", "countdown", "driving") and k == pygame.K_i:
             self.toggle_engine()
         elif s == "ready" and k in (pygame.K_RETURN, pygame.K_KP_ENTER):
             if not self.g["in_car"]:
