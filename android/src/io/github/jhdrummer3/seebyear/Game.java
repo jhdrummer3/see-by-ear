@@ -336,6 +336,23 @@ final class Game {
         save();
     }
 
+    /** Every profile starts over: stage 1, no cash, only the Little Hatchback. Names and settings stay. */
+    int deleteAllProgress() {
+        int count = 0;
+        for (int n = 1; n <= Data.MAX_PROFILES; n++) {
+            if (profileNames[n] == null) continue;
+            count++;
+            if (n == 1) clearProgressKeys(prefs); else host.profilePrefs(n).edit().clear().apply();
+        }
+        stageSetting = 0;
+        levelPick = 1;
+        seated = "on";
+        loadProgress(pp);
+        a.engine.configure(engineSpec(vehicleId));
+        save();
+        return count;
+    }
+
     void deleteProfile(int n) {
         if (n == profileActive) return;
         profileNames[n] = null;

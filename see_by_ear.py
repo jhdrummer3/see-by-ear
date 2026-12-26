@@ -25,7 +25,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 APP = "See by Ear"
-VERSION = "3.19.0"
+VERSION = "3.20.0"
 SR = 48000
 CHUNK = 2048
 TWO_PI = 2 * math.pi
@@ -3312,8 +3312,31 @@ class Game:
             items.append(Item(f"{SETTING_NAMES[key]}: {self.choice_label(key)}", enter=lambda ch=ch: ch(1), change=ch))
             if key == "edge":
                 items.append(Item("Try the edge sound", enter=self.preview_edge))
+        items.append(Item("Delete all progress on every profile, back to stage 1. Choose it twice.",
+                          enter=self.delete_all_progress))
         items.append(Item("Back", enter=self.back))
         return items
+
+    def delete_all_progress(self):
+        """Every profile starts over: stage 1, no cash, only the Little Hatchback. Names and settings stay."""
+        if not getattr(self, "reset_armed", False) or self.now > self.reset_until:
+            self.reset_armed, self.reset_until = True, self.now + 8
+            self.audio.denied()
+            self.say("This deletes all progress on every profile: cash, vehicles, upgrades, mods, achievements, "
+                     "missions, career, levels and best times. Everyone goes back to stage 1. "
+                     "Choose it again to delete it all.")
+            return
+        self.reset_armed = False
+        for n in self.profiles["names"]:
+            _save(progress_path(n), json.loads(json.dumps(PROGRESS)))
+        self.progress = load_progress(self.profiles["active"])
+        self.settings.update(stage=0, level_pick=1, seated="on")
+        _save(config_path(), self.settings)
+        self.audio.engine.configure(self.engine_spec())
+        self.audio.explosion(0.5)
+        count = len(self.profiles["names"])
+        self.say(f"All progress is deleted on {count} {'profile' if count == 1 else 'profiles'}. "
+                 "Everyone starts again at stage 1 with the Little Hatchback.")
 
     def phone(self):
         return self.settings["device"] == "phone"

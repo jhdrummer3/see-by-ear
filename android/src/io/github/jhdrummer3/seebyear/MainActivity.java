@@ -228,6 +228,8 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
         return getSharedPreferences(slot == 1 ? "see-by-ear" : "see-by-ear-p" + slot, MODE_PRIVATE);
     }
     int menuArg;      // which chapter or profile slot a menu is about
+    boolean resetArmed;
+    long resetUntil;
     int deleteArmed;
     @Override public void stateChanged() { runOnUiThread(this::refreshControls); }
 
@@ -709,6 +711,23 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
                 menuBox.addView(button("Test tilt steering", x -> {
                     tiltTestUntil = g.now + 8; lastTiltWord = "";
                     say("Tilt the phone left and right. I will say left, right or straight for 8 seconds.");
+                }));
+                menuBox.addView(button("Delete all progress on every profile, back to stage 1. Press twice.", x -> {
+                    if (!resetArmed || System.currentTimeMillis() > resetUntil) {
+                        resetArmed = true;
+                        resetUntil = System.currentTimeMillis() + 8000;
+                        synth.denied();
+                        say("This deletes all progress on every profile: cash, vehicles, upgrades, mods, achievements, missions, "
+                            + "career, levels and best times. Everyone goes back to stage 1. Press it again to delete it all.");
+                        return;
+                    }
+                    resetArmed = false;
+                    int count = g.deleteAllProgress();
+                    synth.explosion(0.5, 0, 0);
+                    menuStack.clear();
+                    showMenu("main");
+                    say("All progress is deleted on " + count + (count == 1 ? " profile" : " profiles")
+                        + ". Everyone starts again at stage 1 with the Little Hatchback. Main menu.");
                 }));
                 menuBox.addView(button("Back", x -> back()));
                 break;

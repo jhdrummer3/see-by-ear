@@ -242,6 +242,10 @@ Settings also let you turn on or off the room echo, cones, bombs, targets, puppi
 nitrous bottles on the road, aim help (the higher hum when you are lined
 up), Quick start on the computer, and touch steering.
 
+Settings also has Delete all progress: chosen twice, it sends every profile
+back to stage 1 with no cash and only the Little Hatchback. Profile names
+and settings stay.
+
 Settings are saved in ~/.config/see-by-ear/settings.json and your cash,
 vehicles and achievements in ~/.local/share/see-by-ear/progress.json. On
 Windows both are in the See by Ear folder in AppData.
