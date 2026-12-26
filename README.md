@@ -130,7 +130,10 @@ next race starts with you standing next to your vehicle.
 
 ## Install
 
-- Linux: Daily Updater installs it by itself. By hand: download
+- Linux: Daily Updater installs it by itself. Or download
+  SeeByEar-Linux-Installer.sh from the latest release and run
+  `bash SeeByEar-Linux-Installer.sh`; it downloads and installs the newest
+  version, and running it again updates. By hand: download
   SeeByEar-Linux.tar.gz from the latest release, unpack it, and run
   `bash scripts/build-linux.sh`, then open See by Ear from the applications
   menu, under Games. Or just run the `see-by-ear` file in that folder. With
