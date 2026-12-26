@@ -26,7 +26,11 @@ final class Synth implements Runnable {
     final float[] low, breath, high, tire, windN, mid;
     final float[][] gravelG, rockG, thumpG, offG;
     final Engine engine;
-    final NoiseLoop tires, wind, turbo;
+    final NoiseLoop tires, wind, turbo, nitro;
+    final Reverb reverb = new Reverb();
+    /** Sounds made while this is set get no echo: steering cues, clicks and the power up sounds. */
+    boolean dry;
+    static final float WET = 0.32f;
     final GrainVoice rumble, gravel, offroad;
     final ToneLoop edgeTone;
     private final ArrayList<Shot> shots = new ArrayList<>();
@@ -49,6 +53,7 @@ final class Synth implements Runnable {
         tires = new NoiseLoop(tire, 0, 0, 0);
         wind = new NoiseLoop(windN, 2, 0.35, 0.23);
         turbo = new NoiseLoop(high, 2, 0.3, 3.0);
+        nitro = new NoiseLoop(high, 2, 0.25, 11.0);
         rumble = new GrainVoice(thumpG, true);
         gravel = new GrainVoice(gravelG, false);
         offroad = new GrainVoice(offG, false);
@@ -196,6 +201,10 @@ final class Synth implements Runnable {
                 else {
                     double base = (k % cyl == 0) ? 1.0 : v.uneven * Math.max(0, 1 + 0.35 * rnd.nextGaussian());
                     wk = base / Math.pow(Math.max((double) k / cyl, 0.5), 0.8) / (1 + Math.pow(fk / bright, 2));
+                    if (v.res > 0) {   // the exhaust pipe rings at its own pitch, like a real muffler
+                        double q = (fk - v.res) / (v.res * 0.45);
+                        wk *= 1 + 1.6 * Math.exp(-q * q);
+                    }
                     if (fk < 25) wk *= 0.3;
                 }
                 w[k - 1] = wk;
@@ -377,7 +386,64 @@ final class Synth implements Runnable {
     static final class Shot {
         final long start;
         final float[] l, r;
-        Shot(long start, float[] l, float[] r) { this.start = start; this.l = l; this.r = r; }
+        final float send;
+        Shot(long start, float[] l, float[] r, float send) { this.start = start; this.l = l; this.r = r; this.send = send; }
+    }
+
+    /**
+     * The space around one-shot sounds, so a crash or a door sounds like it happens outdoors
+     * among buildings and trees instead of inside your head. Combs that echo and lose their
+     * high pitches as they go, as sound does in real places, then allpass filters that smear
+     * the echoes. The left and right sides use different lengths, which makes it wide.
+     */
+    static final class Reverb {
+        static final int[] COMBS = {1695, 1760, 1623, 1548, 1863, 1937, 1430, 1350};
+        static final int[] ALLPASS = {605, 480, 371, 245};
+        static final int SPREAD = 25;
+        final float[][] cbuf = new float[16][];
+        final int[] cpos = new int[16];
+        final float[] cstore = new float[16];
+        final float[][] abuf = new float[8][];
+        final int[] apos = new int[8];
+        int quiet = Integer.MAX_VALUE;
+        static final float FEEDBACK = 0.80f, DAMP = 0.35f;
+
+        Reverb() {
+            for (int i = 0; i < 16; i++) cbuf[i] = new float[COMBS[i % 8] + (i >= 8 ? SPREAD : 0)];
+            for (int i = 0; i < 8; i++) abuf[i] = new float[ALLPASS[i % 4] + (i >= 4 ? SPREAD : 0)];
+        }
+
+        /** Adds the echo of the mono send x into L and R. */
+        void process(float[] x, float[] L, float[] R, int n) {
+            boolean any = false;
+            for (int i = 0; i < n && !any; i++) if (x[i] != 0) any = true;
+            if (any) quiet = 0; else if (quiet > SR * 2) return;
+            quiet += n;
+            for (int i = 0; i < n; i++) {
+                float in = x[i] * 0.105f;
+                for (int side = 0; side < 2; side++) {
+                    float out = 0;
+                    for (int c = side * 8; c < side * 8 + 8; c++) {
+                        float[] b = cbuf[c];
+                        int p = cpos[c];
+                        float y = b[p];
+                        cstore[c] = y * (1 - DAMP) + cstore[c] * DAMP;
+                        b[p] = in + cstore[c] * FEEDBACK;
+                        cpos[c] = p + 1 == b.length ? 0 : p + 1;
+                        out += y;
+                    }
+                    for (int k = side * 4; k < side * 4 + 4; k++) {
+                        float[] b = abuf[k];
+                        int p = apos[k];
+                        float bo = b[p];
+                        b[p] = out + bo * 0.5f;
+                        apos[k] = p + 1 == b.length ? 0 : p + 1;
+                        out = bo - out;
+                    }
+                    if (side == 0) L[i] += out; else R[i] += out;
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------ the audio thread
@@ -416,15 +482,17 @@ final class Synth implements Runnable {
     @Override public void run() {
         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO);
         float[] L = new float[BLOCK], R = new float[BLOCK], mono = new float[BLOCK], out = new float[BLOCK * 2];
+        float[] wet = new float[BLOCK];
         while (running) {
-            render(L, R, mono, out, BLOCK);
+            render(L, R, mono, out, BLOCK, wet);
             AudioTrack t = track;
             if (t == null) break;
             t.write(out, 0, BLOCK * 2, AudioTrack.WRITE_BLOCKING);
         }
     }
 
-    void render(float[] L, float[] R, float[] mono, float[] out, int n) {
+    void render(float[] L, float[] R, float[] mono, float[] out, int n, float[] wet) {
+        java.util.Arrays.fill(wet, 0f);
         java.util.Arrays.fill(L, 0f);
         java.util.Arrays.fill(R, 0f);
         java.util.Arrays.fill(mono, 0f);
@@ -433,6 +501,7 @@ final class Synth implements Runnable {
         tires.render(L, R, n);
         wind.render(L, R, n);
         turbo.render(L, R, n);
+        nitro.render(L, R, n);
         rumble.render(L, R, n);
         gravel.render(L, R, n);
         offroad.render(L, R, n);
@@ -448,14 +517,17 @@ final class Synth implements Runnable {
             if (rel < n) {
                 int a = (int) Math.max(0, -rel), lo = (int) Math.max(0, rel);
                 int b = (int) Math.min(s.l.length, n - rel);
+                float send = s.send * 0.5f * WET;
                 for (int i = a; i < b; i++) {
                     L[lo + i - a] += s.l[i];
                     R[lo + i - a] += s.r[i];
+                    if (send != 0) wet[lo + i - a] += (s.l[i] + s.r[i]) * send;
                 }
             }
             if (s.start + s.l.length <= now + n) shots.remove(k);
         }
         clock = now + n;
+        reverb.process(wet, L, R, n);
         float m = master;
         for (int i = 0; i < n; i++) {
             out[2 * i] = limit(L[i] * m);
@@ -475,6 +547,7 @@ final class Synth implements Runnable {
         tires.gain.target = 0;
         wind.gain.target = 0;
         turbo.gain.target = 0;
+        nitro.gain.target = 0;
         rumble.gain.target = 0;
         gravel.gain.target = 0;
         offroad.gain.target = 0;
@@ -487,7 +560,7 @@ final class Synth implements Runnable {
         panGains(pan, p);
         float[] l = new float[mono.length], r = new float[mono.length];
         for (int i = 0; i < mono.length; i++) { l[i] = (float) (mono[i] * p[0]); r[i] = (float) (mono[i] * p[1]); }
-        Shot s = new Shot(clock + BLOCK + (long) (delay * SR), l, r);
+        Shot s = new Shot(clock + BLOCK + (long) (delay * SR), l, r, dry ? 0f : 1f);
         synchronized (pending) { pending.add(s); }
     }
 
@@ -562,13 +635,49 @@ final class Synth implements Runnable {
         add(y, pan, delay);
     }
 
+    /** Many tiny clicks at random over a stretch of time: claps, crackle, tinkling glass. */
+    void clicks(int count, double dur, double centre, double vol, double pan, double delay, double spread) {
+        int n = (int) ((dur + 0.02) * SR);
+        float[] y = new float[n];
+        for (int k = 0; k < count; k++) {
+            int m = (int) (SR * (0.003 + rnd.nextDouble() * 0.009));
+            float[] c = bandClick(m, centre * (1 - spread + 2 * spread * rnd.nextDouble()), rnd);
+            float a = (float) ((0.3 + rnd.nextDouble() * 0.7) * vol);
+            int st = rnd.nextInt(n - m);
+            for (int i = 0; i < m; i++) y[st + i] += c[i] * a;
+        }
+        add(y, pan, delay);
+    }
+
+    /** Metal or plastic dragged along the road: rough noise that judders. */
+    void scrape(double dur, double vol, double pan, double delay, double rate) {
+        int n = (int) (dur * SR), start = rnd.nextInt(mid.length);
+        float[] y = new float[n];
+        for (int i = 0; i < n; i++) {
+            double t = (double) i / SR;
+            y[i] = (float) (mid[(start + i) % mid.length] * (0.6 + 0.4 * Math.sin(TWO_PI * rate * t)) * Math.exp(-t / (dur * 0.35))
+                * Math.min(1, t / 0.01) * vol);
+        }
+        add(y, pan, delay);
+    }
+
+    static double clampD(double v) { return Math.max(-1, Math.min(1, v)); }
+
     // ------------------------------------------------------------ game sounds
-    void coinAhead(double vol, double pan) { bell(2093, 0.25, vol, pan, 0); }
-    void coinGet() { bell(1568, 0.5, 0.28, 0, 0); bell(2093, 0.7, 0.28, 0, 0.08); }
-    void coneAhead(double vol, double pan) { partials(190, 0.14, vol, new double[][]{{1, 1, 0.6}, {2.3, 0.5, 0.35}, {3.9, 0.2, 0.2}}, pan, 0); }
+    // A coin is a little metal disc: its ring has the uneven overtones of a plate.
+    static final double[][] COIN = {{1, 1, 1}, {1.59, 0.6, 0.8}, {2.14, 0.45, 0.6}, {2.65, 0.3, 0.5}, {3.16, 0.2, 0.35}};
+    void coinAhead(double vol, double pan) { dry = true; partials(2600, 0.3, vol, COIN, pan, 0); partials(3300, 0.22, vol * 0.5, COIN, pan, 0.05); dry = false; }
+    void coinGet() {
+        partials(2900, 0.35, 0.22, COIN, 0, 0); partials(3700, 0.3, 0.18, COIN, 0.2, 0.04);
+        bell(1568, 0.5, 0.22, 0, 0.07); bell(2093, 0.7, 0.24, 0, 0.15);
+    }
+    void coneAhead(double vol, double pan) { dry = true; partials(190, 0.14, vol, new double[][]{{1, 1, 0.6}, {2.3, 0.5, 0.35}, {3.9, 0.2, 0.2}}, pan, 0); dry = false; }
+    /** A hollow plastic bonk, the cone scraping away, then one bounce. */
     void coneHit(double pan) {
         partials(160, 0.35, 0.5, new double[][]{{1, 1, 0.5}, {2.2, 0.6, 0.3}, {3.6, 0.3, 0.2}}, pan, 0);
         noiseBurst(0.25, 0.4, mid, pan, 0, low);
+        scrape(0.45, 0.18, clampD(pan * 1.3), 0.06, 31);
+        partials(210, 0.2, 0.25, new double[][]{{1, 1, 0.5}, {2.3, 0.5, 0.3}}, clampD(pan * 1.5), 0.3);
     }
     void crash() {
         sweep(60, 32, 0.6, 0.6, 0, 0);
@@ -579,11 +688,67 @@ final class Synth implements Runnable {
         for (int i = 0; i < 14; i++)
             partials(3000 + rnd.nextDouble() * 4500, 0.1, 0.04 + rnd.nextDouble() * 0.06,
                 new double[][]{{1, 1, 1}, {2.7, 0.4, 0.5}}, rnd.nextDouble() * 1.8 - 0.9, 0.15 + rnd.nextDouble() * 0.75);
+        noiseBurst(0.9, 0.3, low, 0, 0.03, null);   // the deep boom of the body
+        scrape(0.8, 0.22, 0, 0.08, 23);              // metal dragging on the road
+    }
+    /** A bomb: a deep boom, the blast, crackling, then bits landing all around. */
+    void explosion(double vol, double pan, double delay) {
+        vol *= 0.55;
+        sweep(75, 22, 1.2, 0.8 * vol, pan, delay);
+        noiseBurst(1.6, 0.9 * vol, low, pan, delay, null);
+        noiseBurst(0.5, 0.6 * vol, high, pan, delay, low);
+        clicks(160, 1.2, 2500, 0.5 * vol, pan, delay + 0.02, 0.6);
+        for (int i = 0; i < 10; i++)
+            partials(300 + rnd.nextDouble() * 1200, 0.15, 0.08 * vol, new double[][]{{1, 1, 1}, {1.7, 0.5, 0.6}, {2.9, 0.3, 0.4}},
+                clampD(pan + rnd.nextDouble() - 0.5), delay + 0.3 + rnd.nextDouble());
+    }
+    /** A blaster shot: a sharp crack, a falling pew, and a thump you feel. */
+    void shoot() {
+        noiseBurst(0.05, 0.45, high, 0, 0, null);
+        sweep(1800, 250, 0.16, 0.3, 0, 0);
+        partials(90, 0.12, 0.35, new double[][]{{1, 1, 1}, {2.1, 0.4, 0.5}}, 0, 0);
+    }
+    void miss(double pan) { sweep(3200, 1700, 0.28, 0.1, pan, 0.08); }
+    /** A target hums. When you are lined up with it, the hum jumps higher. */
+    void targetAhead(double vol, double pan, boolean locked) {
+        double f = locked ? 660 : 440;
+        int n = (int) (0.14 * SR);
+        float[] y = new float[n];
+        for (int i = 0; i < n; i++) {
+            double t = (double) i / SR, e = Math.sin(Math.PI * t / 0.14);
+            y[i] = (float) ((Math.sin(TWO_PI * f * t) + Math.sin(TWO_PI * f * 1.012 * t) + 0.3 * Math.sin(TWO_PI * 2 * f * t)) * e * e * vol * 0.4);
+        }
+        dry = true; add(y, pan, 0); dry = false;
+    }
+    void targetHit(double pan) { bell(1760, 0.6, 0.3, pan, 0); bell(2637, 0.5, 0.2, pan, 0.08); clicks(60, 0.35, 5000, 0.25, pan, 0.02, 0.4); }
+    void bombTick(double vol, double pan, boolean tock) {
+        dry = true; partials(tock ? 2600 : 3100, 0.03, vol, new double[][]{{1, 1, 1}, {2.4, 0.5, 0.5}}, pan, 0); dry = false;
+    }
+    void bombBeep(double vol, double pan) { dry = true; tone(1900, 0.05, vol, pan, "square", 0); dry = false; }
+    void nitroFire() { noiseBurst(0.35, 0.3, high, 0, 0, null); whoosh(1.4, 0.5, 0.05, true); sweep(90, 45, 0.5, 0.35, 0, 0); }
+    /** A crowd at the finish line: voices as a swelling roar, and lots of clapping. */
+    void cheer(double delay) {
+        double dur = 2.6;
+        int n = (int) (dur * SR), start = rnd.nextInt(mid.length);
+        float[] y = new float[n], y2 = new float[n];
+        for (int i = 0; i < n; i++) {
+            double t = (double) i / SR;
+            double env = Math.min(1, t / 0.35) * Math.min(1, (dur - t) / 1.2);
+            double wob = 0.75 + 0.25 * Math.sin(TWO_PI * 1.3 * t) * Math.sin(TWO_PI * 0.7 * t + 1);
+            int j = (start + i) % mid.length;
+            y[i] = (float) ((mid[j] * 0.7 + breath[j] * 0.5) * env * wob * 0.22);
+        }
+        for (int i = 0; i < n; i++) y2[i] = y[(i + 4800) % n];
+        add(y, -0.3, delay);
+        add(y2, 0.3, delay);
+        clicks(130, dur - 0.4, 1400, 0.3, -0.6, delay + 0.1, 0.5);
+        clicks(130, dur - 0.4, 1600, 0.3, 0.6, delay + 0.15, 0.5);
     }
     void shift() { partials(95, 0.08, 0.12, new double[][]{{1, 1, 1}, {2.6, 0.4, 0.5}}, 0, 0); }
-    void curveTick(double pan) { tone(1000, 0.04, 0.25, pan, "sine", 0); tone(1000, 0.04, 0.25, pan, "sine", 0.12); }
-    void powerAhead(double vol, double pan) { sweep(700, 1400, 0.07, vol, pan, 0); sweep(900, 1800, 0.07, vol, pan, 0.1); }
+    void curveTick(double pan) { dry = true; tone(1000, 0.04, 0.25, pan, "sine", 0); tone(1000, 0.04, 0.25, pan, "sine", 0.12); dry = false; }
+    void powerAhead(double vol, double pan) { dry = true; sweep(700, 1400, 0.07, vol, pan, 0); sweep(900, 1800, 0.07, vol, pan, 0.1); dry = false; }
     void powerGet(String kind) {
+        dry = true;
         sweep(400, 2000, 0.35, 0.3, 0, 0);
         switch (kind) {
             case "magnet": {
@@ -600,23 +765,40 @@ final class Synth implements Runnable {
                 for (int i = 0; i < 6; i++) bell(2000 + rnd.nextDouble() * 1200, 0.6, 0.08, rnd.nextDouble() - 0.5, 0.35 + i * 0.05);
                 break;
             case "turbo": whoosh(0.9, 0.6, 0.3, true); break;
+            case "nitrous": noiseBurst(0.5, 0.25, high, 0, 0.35, null); break;
             default: tone(880, 0.1, 0.25, 0, "sine", 0.4); tone(1320, 0.15, 0.25, 0, "sine", 0.55);
         }
+        dry = false;
     }
-    void powerEnd() { tone(1320, 0.1, 0.2, 0, "sine", 0); tone(880, 0.15, 0.2, 0, "sine", 0.13); }
-    void shieldUsed(double pan) { sweep(320, 120, 0.25, 0.4, pan, 0); bell(2637, 0.5, 0.2, pan, 0.05); }
+    void powerEnd() { dry = true; tone(1320, 0.1, 0.2, 0, "sine", 0); tone(880, 0.15, 0.2, 0, "sine", 0.13); dry = false; }
+    void shieldUsed(double pan) { dry = true; sweep(320, 120, 0.25, 0.4, pan, 0); bell(2637, 0.5, 0.2, pan, 0.05); dry = false; }
     void finish() {
         int[] f = {523, 659, 784, 1047};
         for (int i = 0; i < 4; i++) { tone(f[i], i == 3 ? 0.6 : 0.18, 0.3, 0, "triangle", i * 0.15); bell(f[i] * 2, 0.5, 0.12, 0, i * 0.15); }
+        for (int i = 0; i < 3; i++) tone(f[i], 0.9, 0.12, 0, "triangle", 0.45);   // the last note becomes a full chord
+        cheer(0.3);
     }
-    void fail() { int[] f = {392, 330, 262}; for (int i = 0; i < 3; i++) tone(f[i], 0.35, 0.35, 0, "triangle", i * 0.3); }
-    void achievement(double delay) { int[] f = {784, 988, 1175, 1568}; for (int i = 0; i < 4; i++) bell(f[i], 0.9, 0.25, 0, delay + i * 0.1); }
+    void fail() {
+        int[] f = {392, 330, 262};
+        for (int i = 0; i < 3; i++) tone(f[i], 0.35, 0.35, 0, "triangle", i * 0.3);
+        sweep(180, 90, 0.6, 0.15, 0, 0.9);
+    }
+    void achievement(double delay) {
+        int[] f = {784, 988, 1175, 1568};
+        for (int i = 0; i < 4; i++) bell(f[i], 0.9, 0.25, 0, delay + i * 0.1);
+        clicks(30, 0.8, 6500, 0.08, 0, delay + 0.15, 0.3);
+    }
     void cash() { noiseBurst(0.12, 0.25, mid, 0, 0, null); bell(2093, 0.6, 0.3, 0, 0.06); bell(2637, 0.8, 0.3, 0, 0.16); }
-    void denied() { tone(220, 0.25, 0.3, 0, "triangle", 0); }
-    void count(boolean go) { tone(go ? 880 : 440, go ? 0.5 : 0.2, 0.35, 0, "square", 0); }
-    void guide(double vol, double pan) { tone(660, 0.07, vol, pan, "sine", 0); }
-    void edgeBeep(double close, double pan) { tone(700 + close * 500, 0.05, 0.22, pan, "square", 0); }
-    void click() { tone(1200, 0.03, 0.12); }
+    void denied() { dry = true; tone(220, 0.25, 0.25, 0, "triangle", 0); tone(207, 0.25, 0.15, 0, "triangle", 0); dry = false; }
+    /** Start lights: a clean beep with a little ring, higher and longer for go. */
+    void count(boolean go) {
+        double f = go ? 880 : 440, d = go ? 0.5 : 0.2;
+        tone(f, d, 0.28, 0, "triangle", 0); tone(f * 2, d, 0.08, 0, "sine", 0); bell(f * 2, d + 0.2, 0.06, 0, 0);
+    }
+    void guide(double vol, double pan) { dry = true; tone(660, 0.07, vol, pan, "sine", 0); dry = false; }
+    void edgeBeep(double close, double pan) { dry = true; tone(700 + close * 500, 0.05, 0.22, pan, "square", 0); dry = false; }
+    /** A soft tick, like a good switch. */
+    void click() { dry = true; partials(1700, 0.03, 0.12, new double[][]{{1, 1, 1}, {2.6, 0.35, 0.4}}, 0, 0); dry = false; }
 
     void latch(double delay, double pan) { partials(2400, 0.05, 0.25, new double[][]{{1, 1, 1}, {1.7, 0.6, 0.7}, {3.1, 0.3, 0.4}}, pan, delay); }
     void doorOpen(double delay) { latch(delay, -0.4); noiseBurst(0.35, 0.06, mid, -0.4, delay + 0.03, null); }

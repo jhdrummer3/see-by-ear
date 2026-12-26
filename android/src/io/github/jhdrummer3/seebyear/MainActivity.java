@@ -158,6 +158,7 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
 
     @Override public void pop(String text, int color) { view.pop(text, color); }
     @Override public void crashFlash() { view.crashFlash(); }
+    @Override public void boom(double z, double x) { view.boom(z, x); }
     @Override public void stateChanged() { runOnUiThread(this::refreshControls); }
 
     // ------------------------------------------------------------ lifecycle
@@ -333,6 +334,30 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
                 }
                 break;
             }
+            case "trials": {
+                title = heading("Time trials");
+                menuBox.addView(title);
+                String dl = label(diffChoices(), g.difficulty).split(",")[0];
+                menuBox.addView(line("Time trials on " + dl + ". Beat the clock for a medal: gold pays 150 cash, silver 90 and bronze 50, "
+                    + "more on harder difficulty. Beating your best time pays " + Data.NEW_BEST_CASH + " more. Nitrous and turbo help a lot."));
+                for (int i = 0; i < Data.STAGES.length; i++) {
+                    final int idx = i;
+                    Data.Stage st = Data.STAGES[i];
+                    if (!g.passed.contains(i)) {
+                        menuBox.addView(button("Stage " + (i + 1) + ", " + st.name + ". Locked: pass this stage first.",
+                            x -> say("Pass this stage first, then you can race it against the clock.")));
+                        continue;
+                    }
+                    double[] mt = g.medalTimes(i);
+                    Object[] rec = g.trials.get(g.trialKey(i));
+                    String best = rec == null ? " Not raced yet." : " Your best is " + String.format(Locale.US, "%.1f", (Double) rec[0])
+                        + " seconds, " + (rec[1].equals("none") ? "no medal" : rec[1]) + ".";
+                    menuBox.addView(button("Stage " + (i + 1) + ", " + st.name + "." + best + " Gold " + Math.round(mt[0])
+                        + ", silver " + Math.round(mt[1]) + ", bronze " + Math.round(mt[2]) + " seconds.", x -> startStage(idx, true)));
+                }
+                menuBox.addView(button("Back", x -> back()));
+                break;
+            }
             case "achievements":
                 title = heading("Achievements");
                 menuBox.addView(title);
@@ -377,9 +402,11 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
                     say("Stage " + (g.stageSetting + 1) + ", " + Data.STAGES[g.stageSetting].name);
                     focusIndex(3);
                 }));
+                menuBox.addView(button("Time trials. Race a stage you have passed against the clock, for medals and cash.", x -> openMenu("trials")));
+                menuBox.addView(button("Shooting range. Your best score is " + g.rangeBest + ".", x -> startRange()));
                 menuBox.addView(button("Difficulty: " + label(diffChoices(), g.difficulty), x -> {
                     g.difficulty = cycle(diffChoices(), g.difficulty); g.save(); showMenu("main");
-                    say("Difficulty: " + label(diffChoices(), g.difficulty)); focusIndex(4);
+                    say("Difficulty: " + label(diffChoices(), g.difficulty)); focusIndex(6);
                 }));
                 menuBox.addView(button("Garage. You are driving the " + g.vehicle().name + ".", x -> openMenu("garage")));
                 menuBox.addView(button("Shop. You have " + g.cash + " cash.", x -> openMenu("shop")));
@@ -427,10 +454,19 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
     }
 
     // ------------------------------------------------------------ playing
-    void startStage(int i) {
+    void startStage(int i) { startStage(i, false); }
+
+    void startStage(int i, boolean trial) {
         menuScroll.setVisibility(View.GONE);
         view.shownVehicle = null;
-        game.setupStage(i);
+        view.booms.clear();
+        game.setupStage(i, trial);
+    }
+
+    void startRange() {
+        menuScroll.setVisibility(View.GONE);
+        view.shownVehicle = null;
+        game.setupRange();
     }
 
     void toMenu() {
@@ -446,9 +482,16 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
         String st = g.state;
         if (st.equals("menu")) { controls.setVisibility(View.GONE); return; }
         controls.setVisibility(View.VISIBLE);
+        if (st.equals("range")) {
+            if (g.rng.done) controls.addView(control("Play again", x -> startRange()));
+            else controls.addView(control(g.rng.started ? "Fire" : "Begin", x -> { g.rangeFire(); refreshControls(); }));
+            controls.addView(control("Status", x -> say(g.rangeStatus())));
+            controls.addView(control("Menu", x -> toMenu()));
+            return;
+        }
         if (st.equals("result")) {
-            if (g.resultOk && g.stageI < Data.STAGES.length - 1) controls.addView(control("Next stage", x -> startStage(g.stageI + 1)));
-            controls.addView(control("Play again", x -> startStage(g.stageI)));
+            if (!g.trial && g.resultOk && g.stageI < Data.STAGES.length - 1) controls.addView(control("Next stage", x -> startStage(g.stageI + 1)));
+            controls.addView(control("Play again", x -> startStage(g.stageI, g.trial)));
             controls.addView(control("Menu", x -> toMenu()));
             return;
         }
@@ -459,6 +502,8 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
         if (st.equals("driving") || st.equals("countdown")) {
             if (g.speed.equals("manual")) controls.addView(holdControl("Go", true));
             controls.addView(holdControl("Brake", false));
+            controls.addView(control("Fire", x -> g.fire()));
+            controls.addView(control("Nitrous", x -> g.fireNitrous()));
         }
         controls.addView(control("Status", x -> say(st.equals("ready") ? g.stage.goal : g.status())));
         if (st.equals("driving") || st.equals("paused")) controls.addView(control(st.equals("paused") ? "Keep driving" : "Pause", x -> g.pause(st.equals("driving"))));
@@ -500,6 +545,17 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
         if (k == KeyEvent.KEYCODE_CTRL_LEFT || k == KeyEvent.KEYCODE_CTRL_RIGHT) { if (down) stopSpeech(); return true; }
         if (k == KeyEvent.KEYCODE_TAB && down && e.getRepeatCount() == 0) { say(game.lastSaid); return true; }
         String st = game.state;
+        if (st.equals("range") && down && e.getRepeatCount() == 0) {
+            switch (k) {
+                case KeyEvent.KEYCODE_F: case KeyEvent.KEYCODE_SPACE: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER:
+                    game.rangeFire(); refreshControls(); return true;
+                case KeyEvent.KEYCODE_R: if (game.rng.done) startRange(); return true;
+                case KeyEvent.KEYCODE_S: say(game.rangeStatus()); return true;
+                case KeyEvent.KEYCODE_H: say("Arrows or tilting turn your aim. F, Space or Enter shoots. S tells your score. Escape goes back to the menu."); return true;
+                case KeyEvent.KEYCODE_ESCAPE: toMenu(); return true;
+                default: break;
+            }
+        }
         if (!st.equals("menu")) {
             switch (k) {
                 case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_A: keyLeft = down; keySteer = (keyRight ? 1 : 0) - (keyLeft ? 1 : 0); updateSteer(); return true;
@@ -511,15 +567,17 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
             if (!down || e.getRepeatCount() > 0) return super.dispatchKeyEvent(e);
             switch (k) {
                 case KeyEvent.KEYCODE_E: game.toggleInOut(); return true;
+                case KeyEvent.KEYCODE_F: game.fire(); return true;
+                case KeyEvent.KEYCODE_N: game.fireNitrous(); return true;
                 case KeyEvent.KEYCODE_I: game.toggleEngine(); return true;
                 case KeyEvent.KEYCODE_S: say(st.equals("ready") ? game.stage.goal : game.status()); return true;
                 case KeyEvent.KEYCODE_O: say(game.stage.goal); return true;
-                case KeyEvent.KEYCODE_H: say("E gets in or out. I starts or stops the engine. Arrows steer. Down brakes. S status. P pauses. Control stops speech. Tab repeats. Escape goes back to the menu."); return true;
+                case KeyEvent.KEYCODE_H: say("E gets in or out. I starts or stops the engine. Arrows steer. Down brakes. F shoots. N fires nitrous. S status. P pauses. Control stops speech. Tab repeats. Escape goes back to the menu."); return true;
                 case KeyEvent.KEYCODE_P: case KeyEvent.KEYCODE_SPACE: game.pause(st.equals("driving")); return true;
-                case KeyEvent.KEYCODE_R: if (st.equals("result")) startStage(game.stageI); return true;
+                case KeyEvent.KEYCODE_R: if (st.equals("result")) startStage(game.stageI, game.trial); return true;
                 case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER:
                     if (st.equals("ready")) game.startRace();
-                    else if (st.equals("result")) startStage(game.resultOk && game.stageI < Data.STAGES.length - 1 ? game.stageI + 1 : game.stageI);
+                    else if (st.equals("result")) startStage(!game.trial && game.resultOk && game.stageI < Data.STAGES.length - 1 ? game.stageI + 1 : game.stageI, game.trial);
                     return true;
                 case KeyEvent.KEYCODE_ESCAPE: toMenu(); return true;
                 default: break;

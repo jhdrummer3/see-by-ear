@@ -6,9 +6,9 @@ By Joshua Hildebrand (jhdrummer3), Tanya Marie Powers and Jackson Walker Greenwo
 
 Steer by sound. When you drift toward the edge of the road you hear it on
 that side: a rumble strip, gravel, warning beeps or a rising tone, your
-choice. Coins ring like little bells, traffic cones knock, power ups go
-bloop bloop, and a soft ping comes from the middle of the road. The game
-talks to you through Speech Dispatcher.
+choice. Coins ring like little metal discs, traffic cones knock, bombs
+tick, targets hum, power ups go bloop bloop, and a soft ping comes from
+the middle of the road. The game talks to you through Speech Dispatcher.
 
 ## Sound
 
@@ -28,8 +28,16 @@ patterns of the real thing:
 - Rumble strip grooves are 30 centimetres apart, so you hear separate thumps
   when slow and a buzzing brrr that rises in pitch when fast.
 - Gravel is thousands of tiny stone clicks at random.
-- Coins use the pitch ratios of a real small bell. A crash is a thump,
-  crunching metal and bits of glass.
+- Each exhaust pipe rings at its own pitch, like a real muffler, so every
+  vehicle has its own voice.
+- Coins ring with the uneven overtones of a small metal disc. A crash is a
+  thump, crunching metal, scraping and bits of glass. A bomb is a deep boom,
+  crackling and debris landing all around you.
+- Crashes, doors, shots, explosions and the cheering crowd at the finish
+  echo as if outdoors, so they sound wide and real instead of flat. Sounds
+  you steer by (the guide ping, edge sounds, coins, cones, bombs, targets)
+  and the power up sounds stay crisp with no echo, so you can tell exactly
+  where they are.
 
 ## Playing
 
@@ -38,17 +46,31 @@ patterns of the real thing:
   then Enter to race. Press I at any time to turn the engine off or on, and
   E to get out when you are stopped.
 
-- Five stages: First drive, Country curves, Coin hunt, Cone alley, Night run.
+- Ten stages: First drive, Country curves, Coin hunt, Cone alley, Night run,
+  Desert highway, Target practice, Mountain pass, Bomb alley and Grand finale.
 - Earn cash: 10 for each coin, a prize for passing a stage (double the first
-  time), and a bonus for clean driving.
-- Shop: six vehicles, from the Little Hatchback to the Race Car.
-- Upgrades for each vehicle: engine, steering, tires and bumper.
-- Power ups on the road: magnet, shield, turbo and autopilot.
+  time), a bonus for clean driving, 20 for each target and 25 for each bomb
+  you shoot.
+- Shop: ten vehicles, from the Little Hatchback to the Muscle Car, Rally Car,
+  Monster Truck, Race Car and the V12 Supercar.
+- Upgrades for each vehicle: engine, steering, tires, bumper and a nitrous
+  tank that gives you nitrous bottles at the start of each stage.
+- Power ups on the road: magnet, shield, turbo, autopilot and nitrous bottles.
+- Nitrous: press N to fire a bottle for 3 seconds of huge speed.
+- Bombs tick on the road, faster as you get closer. Hitting one counts as a
+  crash. Steer away, or shoot it.
+- Shooting: targets hum ahead of you. Steer until the hum is in the middle,
+  and press F. The hum goes higher when you are lined up.
+- Time trials: race any stage you have passed against the clock for a gold,
+  silver or bronze medal and extra cash. Beating your best time pays more.
+- Shooting range: a 45 second minigame. Turn your aim with Left and Right,
+  listen for the targets, and shoot. Don't shoot the bombs.
 - Puppies run out into the street. You hear them bark from their side and
   their paws on the road. Steer around them, or slow down and wait while
   they cross, for 15 cash each. No puppy is ever hurt: if you come too
   fast, it jumps out of the way and the game asks you to slow down.
-- 15 achievements, each worth 50 cash, including Puppy Protector.
+- 28 achievements, each worth 50 cash, including Puppy Protector,
+  Sharpshooter, Bomb Squad, Gold Rush and Speed Demon.
 - Difficulty on the main menu: Easy (the default), Medium or Hard. Hard pays the most cash.
 
 ## Install
@@ -66,7 +88,9 @@ your vehicle seen from behind. Each vehicle has its own look, with a shadow
 underneath, and the engine puffs exhaust. Every stage has its own scenery:
 a meadow with bushes and flowers, a forest of pines, farmland with fences,
 hay bales and a red barn, a construction zone with barriers and warning
-signs, and a night city with street lamps, lit windows and headlights.
+signs, a desert with cactus and rocks, snowy mountains, and a night city
+with street lamps, lit windows and headlights. Bombs, targets, explosions
+and blue nitrous flames show on screen too.
 Yellow signs warn of curves ahead, clouds drift across the sky, and power
 ups show on screen: a shield bubble, a magnet glow, and turbo flames with
 speed lines. A dashboard shows speed,
@@ -88,7 +112,9 @@ anywhere in the game.
   Escape goes back. Escape twice on the main menu quits.
 - Driving: E get in or out, I engine on or off, Left and Right steer,
   Down brakes, Up speeds up if speed control is set to arrow keys,
-  S status, O goal, P or Space pause, H keys, Escape back to the menu.
+  F shoot, N nitrous, S status, O goal, P or Space pause, H keys,
+  Escape back to the menu.
+- Shooting range: Left and Right aim, F, Space or Enter shoot, S score.
 - Anywhere: Control stops speech, Tab repeats the last thing said.
 
 Settings are saved in ~/.config/see-by-ear/settings.json and your cash,
@@ -102,7 +128,8 @@ direction choice: landscape (sideways, the default), portrait (upright,
 with the road picture at the top and the menus and buttons below), or
 turning with the phone.
 Buttons along the bottom get in and out, start and stop the engine, start
-the race, brake, give the status and pause. Menus are normal Android
+the race, brake, fire, use nitrous, give the status and pause. In the
+shooting range, tilt the phone to aim and press Fire. Menus are normal Android
 buttons that TalkBack reads, and while TalkBack is on the game speaks
 through it; otherwise it uses the phone's voice. A Bluetooth or USB
 keyboard works with the same keys as the computer version.

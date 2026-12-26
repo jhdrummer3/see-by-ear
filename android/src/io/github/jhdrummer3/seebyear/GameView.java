@@ -35,6 +35,9 @@ final class GameView extends View implements Choreographer.FrameCallback {
     final List<float[]> puffs = new ArrayList<>();
     final List<Object[]> pops = new ArrayList<>();
     float flash, shake, puffT;
+    /** Explosions on the road: z, x, time left. */
+    final List<double[]> booms = new ArrayList<>();
+    void boom(double z, double x) { booms.add(new double[]{z, x, 0.6}); }
 
     GameView(Context c, Game game) {
         super(c);
@@ -136,10 +139,13 @@ final class GameView extends View implements Choreographer.FrameCallback {
         c.scale(scale, scale);
         Game g = game;
         String st = g.state;
-        boolean inStage = !st.equals("menu");
-        if (inStage) {
-            boolean night = g.stageI == Data.STAGES.length - 1;
-            scene(c, g.carZ, g.carX, night, Data.THEME[g.stageI], true);
+        boolean inStage = !st.equals("menu") && !st.equals("range");
+        for (int i = booms.size() - 1; i >= 0; i--) if ((booms.get(i)[2] -= frameDt) <= 0) booms.remove(i);
+        if (st.equals("range")) {
+            range(c);
+        } else if (inStage) {
+            boolean night = g.stage.night;
+            scene(c, g.carZ, g.carX, night, g.stage.theme, true);
             Data.Vehicle v = g.vehicle();
             vehicle(c, v, vw / 2, vh - 70, g.steerVis, g.braking, g.g.engineOn && !st.equals("paused"), night, g.g.inCar);
             effects(c, v);
@@ -160,23 +166,32 @@ final class GameView extends View implements Choreographer.FrameCallback {
             float t = (Float) o[2] - frameDt;
             o[2] = t;
             if (t <= 0) { pops.remove(i); continue; }
-            if (st.equals("driving")) label(c, (String) o[0], 52, (Integer) o[1], vw / 2, vh / 2 - 50 - n * 56 - (1.2f - t) * 40, Paint.Align.CENTER);
+            if (st.equals("driving") || st.equals("range")) label(c, (String) o[0], 52, (Integer) o[1], vw / 2, vh / 2 - 50 - n * 56 - (1.2f - t) * 40, Paint.Align.CENTER);
         }
         if (st.equals("countdown")) {
             int n = 3 - g.cdBeeps;
             label(c, n > 0 ? Integer.toString(n) : "GO!", 130, Game.YELLOW, vw / 2, vh / 2 + 10, Paint.Align.CENTER);
+        } else if (st.equals("range") && g.rng.done) {
+            float bx = 80, by = 76, bw = vw - 160, bh = 300;
+            panel(c, bx, by, bw, bh, 205);
+            label(c, "Time is up!", 48, rgb(120, 255, 140), vw / 2, by + 52, Paint.Align.CENTER);
+            float ly = by + 92;
+            List<String> lines = wrap(g.lastSaid, 22, bw - 40);
+            for (int i = 0; i < Math.min(8, lines.size()); i++) { label(c, lines.get(i), 22, 0xFFFFFFFF, bx + 20, ly, Paint.Align.LEFT); ly += 26; }
         } else if (st.equals("driving") && g.g.time < 0.8) {
             label(c, "GO!", 130, Game.YELLOW, vw / 2, vh / 2 + 10, Paint.Align.CENTER);
         } else if (st.equals("paused")) {
             label(c, "Paused", 110, 0xFFFFFFFF, vw / 2, vh / 2, Paint.Align.CENTER);
         }
-        if (inStage) speechBar(c);
+        if (inStage || st.equals("range")) speechBar(c);
         c.restore();
     }
 
     void scene(Canvas c, double z, double carX, boolean night, String theme, boolean withObjects) {
         Game g = game;
-        int skyTop = night ? rgb(4, 6, 22) : rgb(70, 130, 220), skyBot = night ? rgb(24, 30, 72) : rgb(185, 220, 250);
+        boolean desert = theme.equals("desert") && !night, mountain = theme.equals("mountain") && !night;
+        int skyTop = night ? rgb(4, 6, 22) : (desert ? rgb(90, 150, 225) : rgb(70, 130, 220));
+        int skyBot = night ? rgb(24, 30, 72) : (desert ? rgb(240, 215, 170) : rgb(185, 220, 250));
         for (int i = 0; i < 14; i++) {
             float t = i / 13f;
             int cc = rgb((int) (((skyTop >> 16) & 255) + (((skyBot >> 16) & 255) - ((skyTop >> 16) & 255)) * t),
@@ -188,6 +203,18 @@ final class GameView extends View implements Choreographer.FrameCallback {
             for (float[] s : stars) circle(c, rgb(230, 230, 255), s[0] * vw, s[1] * (horizon - 10), s[2]);
             circle(c, rgb(240, 240, 220), vw * 0.68f, 90, 26);
         } else {
+            if (mountain) {
+                float[] px0 = {-100, 60, 200, 330, 480, 640, 800, 960, 1100};
+                float[] py0 = {0, 150, 60, 190, 80, 170, 70, 160, 0};
+                path.reset();
+                path.moveTo(-100 * vw / 960, horizon);
+                for (int i = 1; i < px0.length; i++) path.lineTo(px0[i] * vw / 960, horizon - py0[i]);
+                path.close();
+                col(rgb(130, 140, 155));
+                c.drawPath(path, p);
+                for (int i = 1; i < px0.length - 1; i++)
+                    if (py0[i] > 120) { float x = px0[i] * vw / 960, y = horizon - py0[i]; poly(c, rgb(245, 248, 252), x, y, x - 28, y + 34, x + 28, y + 34); }
+            }
             circle(c, rgb(255, 240, 170), vw * 0.68f, 90, 32);
             for (float[] cl : clouds) {
                 cl[0] += frameDt * 7 * cl[2];
@@ -204,7 +231,7 @@ final class GameView extends View implements Choreographer.FrameCallback {
         for (float x = -200; x <= vw + 260; x += 40) path.lineTo((float) (x - bend * 0.3), (float) (horizon - 40 - 30 * Math.sin(x / 140)));
         path.lineTo(vw + 260, horizon);
         path.close();
-        col(night ? rgb(26, 36, 64) : rgb(110, 155, 180));
+        col(night ? rgb(26, 36, 64) : (desert ? rgb(215, 165, 120) : (mountain ? rgb(160, 175, 195) : rgb(110, 155, 180))));
         c.drawPath(path, p);
         if (theme.equals("city")) {
             Random r = new Random(11);
@@ -223,13 +250,14 @@ final class GameView extends View implements Choreographer.FrameCallback {
             for (float x = -200; x <= vw + 260; x += 30) path.lineTo((float) (x - bend * 0.6), (float) (horizon - 14 - 18 * Math.sin(x / 90 + 1)));
             path.lineTo(vw + 260, horizon);
             path.close();
-            col(night ? rgb(14, 28, 30) : rgb(58, 118, 78));
+            col(night ? rgb(14, 28, 30) : (desert ? rgb(196, 130, 80) : (mountain ? rgb(110, 120, 130) : rgb(58, 118, 78))));
             c.drawPath(path, p);
         }
-        int grassA = night ? rgb(16, 52, 26) : rgb(44, 155, 64), grassB = night ? rgb(12, 44, 21) : rgb(36, 136, 54);
+        int grassA = night ? rgb(16, 52, 26) : (desert ? rgb(222, 190, 120) : (mountain ? rgb(58, 128, 70) : rgb(44, 155, 64)));
+        int grassB = night ? rgb(12, 44, 21) : (desert ? rgb(210, 176, 106) : (mountain ? rgb(50, 114, 62) : rgb(36, 136, 54)));
         int roadA = night ? rgb(58, 58, 66) : rgb(108, 108, 114), roadB = night ? rgb(52, 52, 60) : rgb(100, 100, 106);
         int rumA = night ? rgb(150, 30, 30) : rgb(215, 40, 40), rumB = night ? rgb(175, 175, 175) : rgb(242, 242, 242);
-        int lineC = night ? rgb(230, 230, 160) : rgb(245, 245, 245);
+        int lineC = night ? rgb(230, 230, 160) : (desert ? rgb(250, 225, 90) : rgb(245, 245, 245));
         rect(c, grassA, 0, horizon, vw, vh - horizon);
 
         final int N = 64;
@@ -286,6 +314,8 @@ final class GameView extends View implements Choreographer.FrameCallback {
             case "farm": density = 0.65f; kinds = new String[]{"fence", "fence", "hay", "tree", "barn"}; break;
             case "works": density = 0.7f; kinds = new String[]{"barrier", "barrier", "worksign", "bush"}; break;
             case "city": density = 0.8f; kinds = new String[]{"lamp", "lamp", "building", "building"}; break;
+            case "desert": density = 0.45f; kinds = new String[]{"cactus", "cactus", "rock", "rock", "bush"}; break;
+            case "mountain": density = 0.8f; kinds = new String[]{"pine", "pine", "rock", "rock", "tree"}; break;
             default: density = 0.85f; kinds = new String[]{"tree", "pine", "pine", "bush"};
         }
         List<Object[]> things = new ArrayList<>();
@@ -354,6 +384,23 @@ final class GameView extends View implements Choreographer.FrameCallback {
                     rect(c, rgb(200, 90, 10), x - w * 1.25f, y - 0.06f * sc, w * 2.5f, 0.08f * sc + 1);
                     break;
                 }
+                case "bomb": {
+                    float r = Math.max(2, 0.32f * sc), cy = y - 0.35f * sc;
+                    circle(c, rgb(25, 25, 30), x, cy, r);
+                    if (r > 5) {
+                        circle(c, rgb(90, 90, 100), x - r * 0.35f, cy - r * 0.35f, r / 4);
+                        line(c, rgb(160, 120, 60), x + r * 0.5f, cy - r * 0.8f, x + r * 0.9f, cy - r * 1.3f, r / 6);
+                    }
+                    circle(c, pulse > 0.5f ? rgb(255, 230, 80) : rgb(255, 120, 30), x + r * 0.9f, cy - r * 1.3f, r * 0.25f);
+                    break;
+                }
+                case "target": {
+                    float r = Math.max(2, 0.42f * sc), cy = y - 1.4f * sc;
+                    line(c, rgb(90, 90, 95), x, y, x, cy, 0.05f * sc);
+                    int[] cols = {rgb(230, 30, 30), rgb(250, 250, 250), rgb(230, 30, 30), rgb(250, 250, 250)};
+                    for (int k = 0; k < 4; k++) circle(c, cols[k], x, cy, r * (1 - k * 0.24f));
+                    break;
+                }
                 case "puppy":
                     if (!ob.state.equals("waiting")) puppy(c, x, y, Math.min(P[2] * 2.4f, 200), ob.dir, g.now, !ob.state.equals("sit"), ob.colour);
                     break;
@@ -365,6 +412,42 @@ final class GameView extends View implements Choreographer.FrameCallback {
                 }
             }
         }
+        for (double[] b : booms) {
+            float dist = (float) ((b[0] - z) * 0.6);
+            if (dist > near && dist < D && proj.at(dist, (float) b[1])) {
+                float k = (float) (b[2] / 0.6), rr = Math.max(3, P[2] * 3f * (1.2f - k));
+                circle(c, rgb(255, 200, 60), P[0], P[1] - P[2], rr);
+                circle(c, rgb(255, 90, 20), P[0], P[1] - P[2], rr * 0.6f);
+            }
+        }
+    }
+
+    /** The shooting range: targets standing in a field, and your aim. */
+    void range(Canvas c) {
+        Game g = game;
+        Game.Range r = g.rng;
+        scene(c, 0, 0, false, "farm", false);
+        float cx = vw / 2, y = vh * 0.62f, span = Math.min(380, vw * 0.4f);
+        for (Game.Obj t : r.targets) {
+            float x = (float) (cx + t.x * span);
+            line(c, rgb(90, 90, 95), x, y + 60, x, y, 4);
+            if (t.resolved) { circle(c, rgb(25, 25, 30), x, y, 26); circle(c, rgb(255, 200, 60), x + 22, y - 26, 6); }
+            else {
+                int[] cols = {rgb(230, 30, 30), rgb(250, 250, 250), rgb(230, 30, 30), rgb(250, 250, 250)};
+                for (int k = 0; k < 4; k++) circle(c, cols[k], x, y, 34 * (1 - k * 0.24f));
+            }
+        }
+        float ax = (float) (cx + r.aim * span);
+        int lock = g.rangeLocked() ? rgb(90, 255, 120) : 0xFFFFFFFF;
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(lock);
+        c.drawCircle(ax, y, 44, p);
+        line(c, lock, ax - 60, y, ax + 60, y, 3);
+        line(c, lock, ax, y - 60, ax, y + 60, 3);
+        panel(c, -4, -4, vw + 8, 62, 150);
+        label(c, "Score " + r.score, 44, 0xFFFFFFFF, 14, 44, Paint.Align.LEFT);
+        label(c, "Shooting range", 30, Game.YELLOW, vw / 2, 26, Paint.Align.CENTER);
+        label(c, "Best " + g.rangeBest, 20, rgb(200, 200, 200), vw / 2, 50, Paint.Align.CENTER);
+        label(c, Math.max(0, (int) Math.ceil(Data.RANGE_SECS - r.time)) + "s", 44, 0xFFFFFFFF, vw - 20, 44, Paint.Align.RIGHT);
     }
 
     interface Projector { boolean at(float dist, float x); }
@@ -469,6 +552,21 @@ final class GameView extends View implements Choreographer.FrameCallback {
                 }
                 break;
             }
+            case "cactus": {
+                int gc = darker(rgb(60, 140, 70), sh);
+                rrect(c, gc, x - 0.25f * m, y - 3f * m, 0.5f * m + 1, 3f * m, 0.25f * m);
+                rrect(c, gc, x - 1f * m, y - 2.2f * m, 0.35f * m + 1, 1.1f * m, 0.17f * m);
+                rect(c, gc, x - 1f * m, y - 1.3f * m, 0.9f * m, 0.3f * m + 1);
+                rrect(c, gc, x + 0.6f * m, y - 2.6f * m, 0.35f * m + 1, 1.2f * m, 0.17f * m);
+                rect(c, gc, x + 0.1f * m, y - 1.7f * m, 0.8f * m, 0.3f * m + 1);
+                break;
+            }
+            case "rock": {
+                int gc = darker(rgb(150 + (int) (30 * r), 130 + (int) (20 * r), 115), sh);
+                oval(c, gc, x - 0.9f * m, y - 0.9f * m, 1.8f * m + 1, 1f * m + 1);
+                oval(c, lighter(gc), x - 0.5f * m, y - 0.85f * m, 0.6f * m + 1, 0.3f * m + 1);
+                break;
+            }
             default: break;
         }
     }
@@ -560,6 +658,48 @@ final class GameView extends View implements Choreographer.FrameCallback {
                 rrect(c, rgb(255, 255, 255), 118, 112, 44, 20, 4);
                 rrect(c, lamp, 130, 140, 20, 8, 2);
                 break;
+            case "muscle":
+                rrect(c, tyre, 28, 138, 56, 26, 5); rrect(c, tyre, 196, 138, 56, 26, 5);
+                poly(c, dark, 76, 104, 204, 104, 186, 64, 94, 64);
+                poly(c, glass, 86, 100, 194, 100, 180, 70, 100, 70);
+                rrect(c, col, 16, 100, 248, 52, 10);
+                rect(c, rgb(245, 245, 245), 118, 64, 14, 88); rect(c, rgb(245, 245, 245), 148, 64, 14, 88);
+                rrect(c, lamp, 24, 110, 70, 12, 3); rrect(c, lamp, 186, 110, 70, 12, 3);
+                rrect(c, rgb(160, 160, 165), 14, 144, 252, 8, 3);
+                break;
+            case "rally":
+                rrect(c, tyre, 36, 136, 48, 26, 5); rrect(c, tyre, 196, 136, 48, 26, 5);
+                poly(c, dark, 64, 96, 216, 96, 196, 48, 84, 48);
+                poly(c, glass, 76, 91, 204, 91, 188, 55, 92, 55);
+                rrect(c, col, 28, 94, 224, 56, 12);
+                rect(c, rgb(250, 250, 250), 28, 116, 224, 8);
+                rrect(c, rgb(25, 25, 25), 40, 38, 200, 10, 3);
+                rect(c, rgb(25, 25, 25), 56, 44, 8, 16); rect(c, rgb(25, 25, 25), 216, 44, 8, 16);
+                rrect(c, lamp, 36, 102, 40, 12, 3); rrect(c, lamp, 204, 102, 40, 12, 3);
+                circle(c, rgb(250, 250, 250), 140, 132, 13);
+                rect(c, rgb(25, 25, 25), 136, 124, 8, 16);
+                break;
+            case "monster":
+                rrect(c, tyre, 6, 86, 74, 82, 16); rrect(c, tyre, 200, 86, 74, 82, 16);
+                for (int tx = 12; tx <= 206; tx += 194) for (int ty = 92; ty < 162; ty += 12) rect(c, rgb(40, 40, 44), tx, ty, 62, 4);
+                rect(c, rgb(70, 70, 76), 70, 96, 140, 10);
+                poly(c, dark, 78, 64, 202, 64, 190, 18, 90, 18);
+                poly(c, glass, 88, 60, 192, 60, 182, 25, 98, 25);
+                rrect(c, col, 36, 60, 208, 44, 8);
+                rrect(c, lamp, 40, 66, 18, 30, 3); rrect(c, lamp, 222, 66, 18, 30, 3);
+                rrect(c, rgb(230, 230, 60), 90, 72, 100, 8, 3);
+                break;
+            case "supercar":
+                rrect(c, tyre, 24, 142, 60, 22, 5); rrect(c, tyre, 196, 142, 60, 22, 5);
+                poly(c, dark, 90, 118, 190, 118, 172, 88, 108, 88);
+                poly(c, glass, 98, 114, 182, 114, 168, 93, 112, 93);
+                poly(c, col, 10, 156, 270, 156, 256, 114, 24, 114);
+                rrect(c, rgb(25, 25, 25), 20, 98, 240, 7, 3);
+                rect(c, rgb(25, 25, 25), 40, 104, 6, 12); rect(c, rgb(25, 25, 25), 234, 104, 6, 12);
+                rrect(c, lamp, 30, 122, 220, 6, 3);
+                rrect(c, rgb(30, 30, 30), 100, 136, 80, 14, 4);
+                for (int ex2 = 124; ex2 <= 156; ex2 += 16) circle(c, rgb(150, 150, 155), ex2, 144, 5);
+                break;
             default:
                 rrect(c, tyre, 40, 138, 42, 24, 5); rrect(c, tyre, 198, 138, 42, 24, 5);
                 poly(c, dark, 62, 96, 218, 96, 198, 46, 82, 46);
@@ -610,6 +750,10 @@ final class GameView extends View implements Choreographer.FrameCallback {
             case "sports": return rgb(246, 200, 30);
             case "motorcycle": return rgb(32, 32, 38);
             case "racecar": return rgb(30, 170, 82);
+            case "muscle": return rgb(150, 20, 30);
+            case "rally": return rgb(30, 80, 200);
+            case "monster": return rgb(120, 40, 170);
+            case "supercar": return rgb(255, 120, 0);
             default: return rgb(205, 45, 45);
         }
     }
@@ -620,6 +764,10 @@ final class GameView extends View implements Choreographer.FrameCallback {
             case "sports": return new float[][]{{122, 152}, {158, 152}};
             case "motorcycle": return new float[][]{{178, 138}};
             case "racecar": return new float[][]{{140, 152}};
+            case "muscle": return new float[][]{{70, 152}, {210, 152}};
+            case "rally": return new float[][]{{196, 150}};
+            case "monster": return new float[][]{{40, 112}, {240, 112}};
+            case "supercar": return new float[][]{{124, 146}, {140, 146}, {156, 146}};
             case "electric": return new float[0][];
             default: return new float[][]{{80, 152}};
         }
@@ -641,6 +789,15 @@ final class GameView extends View implements Choreographer.FrameCallback {
                 float r1 = 300 + r.nextFloat() * 80, r2 = 440 + r.nextFloat() * 120, cx = vw / 2, cy = horizon + 30;
                 line(c, 0xFFFFFFFF, (float) (cx + side * Math.cos(ang) * r1), (float) (cy + Math.sin(ang) * r1 * 0.5),
                     (float) (cx + side * Math.cos(ang) * r2), (float) (cy + Math.sin(ang) * r2 * 0.5), 2);
+            }
+        }
+        if (g.nitrous > 0) {
+            float[][] exs = exhaust(v.id);
+            if (exs.length == 0) exs = new float[][]{{140, 150}};
+            for (float[] e : exs) {
+                float fx = carLeft + e[0] * k, fy = carTop + e[1] * k, ln = 30 + rng.nextFloat() * 22;
+                poly(c, rgb(60, 120, 255), fx - 9, fy, fx + 9, fy, fx, fy + ln);
+                poly(c, rgb(190, 230, 255), fx - 4, fy, fx + 4, fy, fx, fy + ln * 0.6f);
             }
         }
         if (g.magnet > 0) {
@@ -665,19 +822,23 @@ final class GameView extends View implements Choreographer.FrameCallback {
         label(c, Long.toString(Math.round(g.carSpeed * 3.6)), 52, 0xFFFFFFFF, 14, 46, Paint.Align.LEFT);
         label(c, "km/h", 22, rgb(200, 200, 200), 96, 30, Paint.Align.LEFT);
         label(c, "Gear " + (g.vehicle().electric ? "E" : Integer.toString(r.gear + 1)), 22, rgb(200, 200, 200), 96, 52, Paint.Align.LEFT);
-        label(c, "Stage " + (g.stageI + 1) + ": " + g.stage.name, 30, Game.YELLOW, vw / 2, 26, Paint.Align.CENTER);
+        label(c, (g.trial ? "Time trial: " + g.stage.name + "  " + String.format(java.util.Locale.US, "%.1fs", r.time)
+            : "Stage " + (g.stageI + 1) + ": " + g.stage.name), 30, Game.YELLOW, vw / 2, 26, Paint.Align.CENTER);
         float frac = (float) Game.clamp(g.carZ / g.stage.len, 0, 1);
         rrect(c, rgb(70, 70, 70), vw / 2 - 160, 36, 320, 12, 6);
         rrect(c, rgb(90, 220, 110), vw / 2 - 160, 36, Math.max(12, 320 * frac), 12, 6);
         label(c, "Cash " + g.cash, 30, rgb(120, 255, 140), vw - 250, 26, Paint.Align.LEFT);
         String info = "Coins " + r.coins + "  Pups " + r.puppies + (g.stage.cones > 0 ? "  Cones " + r.cones : "")
+            + (g.stage.targets > 0 ? "  Hits " + r.targets : "")
             + (g.timeLimit > 0 ? "  " + Math.max(0, Math.round(g.timeLimit - r.time)) + "s" : "");
         label(c, info, 20, 0xFFFFFFFF, vw - 250, 50, Paint.Align.LEFT);
         float y = 84;
         if (r.magnet > 0) { label(c, "Magnet " + (int) Math.ceil(r.magnet) + "s", 22, Game.CYAN, vw - 250, y, Paint.Align.LEFT); y += 26; }
         if (r.turbo > 0) { label(c, "Turbo " + (int) Math.ceil(r.turbo) + "s", 22, Game.CYAN, vw - 250, y, Paint.Align.LEFT); y += 26; }
         if (r.autopilot > 0) { label(c, "Autopilot " + (int) Math.ceil(r.autopilot) + "s", 22, Game.CYAN, vw - 250, y, Paint.Align.LEFT); y += 26; }
-        if (r.shield) label(c, "Shield", 22, Game.CYAN, vw - 250, y, Paint.Align.LEFT);
+        if (r.shield) { label(c, "Shield", 22, Game.CYAN, vw - 250, y, Paint.Align.LEFT); y += 26; }
+        if (r.nitrous > 0) { label(c, "NITROUS " + (int) Math.ceil(r.nitrous) + "s", 22, Game.CYAN, vw - 250, y, Paint.Align.LEFT); y += 26; }
+        if (r.bottles > 0) label(c, "Nitrous bottles " + r.bottles, 22, Game.CYAN, vw - 250, y, Paint.Align.LEFT);
         String status = null;
         if (!r.inCar) status = "Outside: press Get in";
         else if (!r.engineOn) status = "Engine off: press Engine";
@@ -686,7 +847,7 @@ final class GameView extends View implements Choreographer.FrameCallback {
         if (g.state.equals("result")) {
             float bx = 80, by = 76, bw = vw - 160, bh = 300;
             panel(c, bx, by, bw, bh, 205);
-            label(c, g.resultOk ? "Stage complete!" : "Stage not passed", 48, g.resultOk ? rgb(120, 255, 140) : rgb(255, 140, 120), vw / 2, by + 52, Paint.Align.CENTER);
+            label(c, g.resultTitle, 48, g.resultOk ? rgb(120, 255, 140) : rgb(255, 140, 120), vw / 2, by + 52, Paint.Align.CENTER);
             float ly = by + 92;
             List<String> lines = wrap(g.lastSaid, 22, bw - 40);
             for (int i = 0; i < Math.min(8, lines.size()); i++) { label(c, lines.get(i), 22, 0xFFFFFFFF, bx + 20, ly, Paint.Align.LEFT); ly += 26; }
@@ -695,7 +856,7 @@ final class GameView extends View implements Choreographer.FrameCallback {
 
     void speechBar(Canvas c) {
         String msg = game.lastSaid;
-        if (msg == null || msg.isEmpty() || game.state.equals("result")) return;
+        if (msg == null || msg.isEmpty() || game.state.equals("result") || (game.state.equals("range") && game.rng.done)) return;
         List<String> lines = wrap(msg, 20, vw - 40);
         int n = Math.min(2, lines.size());
         float h = 12 + 24 * n, y = horizon + 6;

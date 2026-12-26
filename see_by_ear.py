@@ -23,23 +23,48 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 APP = "See by Ear"
-VERSION = "2.6.0"
+VERSION = "3.0.0"
 SR = 48000
 CHUNK = 2048
 TWO_PI = 2 * math.pi
 
 # ---------------------------------------------------------------- game data
+# bombs tick on the road; targets hum and can be shot with F. Stages without
+# those keys have none. "night" stages are dark, "theme" picks the scenery.
 STAGES = [
     dict(name="First drive", len=600, kmh=50, curves=0, coins=4, cones=0, need=0, max_cones=99, time=0, prize=40,
+         theme="meadow",
          goal="A straight road. Stay between the edges and reach the finish. Grab coins if you can."),
     dict(name="Country curves", len=1200, kmh=70, curves=0.5, coins=5, cones=0, need=0, max_cones=99, time=0, prize=60,
+         theme="forest",
          goal="The road bends left and right. A curve pushes you to the outside, so steer into the curve. Reach the finish."),
     dict(name="Coin hunt", len=1500, kmh=70, curves=0.5, coins=10, cones=0, need=5, max_cones=99, time=0, prize=80,
+         theme="farm",
          goal="Coins chime ahead of you. Steer toward the chime to grab them. Collect at least 5 coins."),
     dict(name="Cone alley", len=1600, kmh=80, curves=0.6, coins=8, cones=10, need=3, max_cones=2, time=0, prize=100,
+         theme="works",
          goal="Traffic cones make a hollow knock. Steer away from them. Collect 3 coins and hit no more than 2 cones."),
     dict(name="Night run", len=2200, kmh=110, curves=0.9, coins=12, cones=14, need=5, max_cones=3, time=95, prize=150,
+         theme="city", night=True,
          goal="Fast and twisty. Reach the finish before time runs out, collect 5 coins, and hit no more than 3 cones."),
+    dict(name="Desert highway", len=2000, kmh=100, curves=0.5, coins=10, cones=0, bombs=6, need=4, max_cones=99,
+         time=0, prize=170, theme="desert",
+         goal="Bombs tick on the road, faster as you get close. Steer away from the ticking, or press F to shoot "
+              "a bomb for cash. Collect 4 coins."),
+    dict(name="Target practice", len=1800, kmh=80, curves=0.4, coins=6, cones=0, targets=10, need_targets=5, need=0,
+         max_cones=99, time=0, prize=180, theme="farm",
+         goal="Targets hum ahead of you. Steer until the hum is straight ahead, then press F to shoot. "
+              "Hit at least 5 targets."),
+    dict(name="Mountain pass", len=2400, kmh=95, curves=1.1, coins=12, cones=8, need=6, max_cones=3, time=0, prize=200,
+         theme="mountain",
+         goal="Sharp curves up and over the mountain. Collect 6 coins and hit no more than 3 cones."),
+    dict(name="Bomb alley", len=2400, kmh=105, curves=0.8, coins=10, cones=8, bombs=10, targets=4, need=4, max_cones=3,
+         time=0, prize=230, theme="works",
+         goal="Bombs, cones and targets. Shoot or dodge the bombs, collect 4 coins and hit no more than 3 cones."),
+    dict(name="Grand finale", len=3000, kmh=120, curves=1.0, coins=15, cones=12, bombs=10, targets=8, need_targets=3,
+         need=6, max_cones=4, time=125, prize=300, theme="city", night=True,
+         goal="Everything at once, at night, against the clock. Collect 6 coins, hit 3 targets, and hit no more "
+              "than 4 cones before time runs out."),
 ]
 
 DIFFICULTY = {
@@ -55,11 +80,11 @@ DIFFICULTY = {
 VEHICLES = [
     dict(id="hatch", name="Little Hatchback", price=0,
          desc="A friendly little 4 cylinder car. Easy to drive.",
-         engine=dict(kind="piston", cyl=4, uneven=0.08, idle=850, redline=6500, gears=5),
+         engine=dict(kind="piston", cyl=4, uneven=0.08, idle=850, redline=6500, gears=5, res=170),
          top=1.0, accel=1.0, steer=1.0, grip=1.0, tough=1.0),
     dict(id="pickup", name="Pickup Truck", price=250,
          desc="A big V8 that burbles and rumbles. Tough, so cones and gravel slow it down less.",
-         engine=dict(kind="piston", cyl=8, uneven=0.45, idle=650, redline=5500, gears=4),
+         engine=dict(kind="piston", cyl=8, uneven=0.45, idle=650, redline=5500, gears=4, res=110),
          top=1.0, accel=0.9, steer=0.95, grip=1.1, tough=1.6),
     dict(id="electric", name="Electric Car", price=400,
          desc="A quiet electric motor whine and very quick speed up. Steers smoothly.",
@@ -67,16 +92,32 @@ VEHICLES = [
          top=1.05, accel=2.0, steer=1.15, grip=1.1, tough=1.0),
     dict(id="sports", name="Sports Car", price=700,
          desc="A high revving 6 cylinder with 6 gears. Fast, with sharp steering.",
-         engine=dict(kind="piston", cyl=6, uneven=0.12, idle=950, redline=8000, gears=6),
+         engine=dict(kind="piston", cyl=6, uneven=0.12, idle=950, redline=8000, gears=6, res=270),
          top=1.15, accel=1.4, steer=1.2, grip=1.2, tough=1.0),
     dict(id="motorcycle", name="Motorcycle", price=900,
          desc="A V twin motorcycle that goes potato potato. The best steering of all.",
-         engine=dict(kind="piston", cyl=2, uneven=1.0, idle=1000, redline=9000, gears=5),
+         engine=dict(kind="piston", cyl=2, uneven=1.0, idle=1000, redline=9000, gears=5, res=140),
          top=1.15, accel=1.6, steer=1.4, grip=1.0, tough=0.8),
     dict(id="racecar", name="Race Car", price=1500,
-         desc="A screaming race engine that revs to 12000. The fastest vehicle in the game.",
-         engine=dict(kind="piston", cyl=8, uneven=0.04, idle=1500, redline=12000, gears=6),
+         desc="A screaming race engine that revs to 12000. Very fast, with super grip.",
+         engine=dict(kind="piston", cyl=8, uneven=0.04, idle=1500, redline=12000, gears=6, res=420),
          top=1.3, accel=1.8, steer=1.3, grip=1.4, tough=1.0),
+    dict(id="muscle", name="Muscle Car", price=1100,
+         desc="A loud V8 with a lumpy idle that shakes the windows. Big power, heavy steering.",
+         engine=dict(kind="piston", cyl=8, uneven=0.7, idle=700, redline=6500, gears=4, res=95),
+         top=1.2, accel=1.5, steer=1.0, grip=1.0, tough=1.2),
+    dict(id="rally", name="Rally Car", price=1300,
+         desc="A tough turbo 4 cylinder rally car. Amazing grip in curves and off the road.",
+         engine=dict(kind="piston", cyl=4, uneven=0.12, idle=1000, redline=8500, gears=6, res=230),
+         top=1.15, accel=1.6, steer=1.35, grip=1.6, tough=1.3),
+    dict(id="monster", name="Monster Truck", price=1800,
+         desc="Giant tires and a huge supercharged V8. Cones and gravel barely slow it down.",
+         engine=dict(kind="piston", cyl=8, uneven=0.5, idle=600, redline=5000, gears=3, res=80),
+         top=1.05, accel=1.1, steer=0.9, grip=1.3, tough=3.0),
+    dict(id="supercar", name="Supercar", price=3000,
+         desc="A smooth V12 that howls all the way to 9500. The fastest vehicle in the game.",
+         engine=dict(kind="piston", cyl=12, uneven=0.03, idle=1000, redline=9500, gears=7, res=330),
+         top=1.45, accel=2.1, steer=1.35, grip=1.5, tough=1.0),
 ]
 VEHICLE = {v["id"]: v for v in VEHICLES}
 
@@ -85,6 +126,7 @@ UPGRADES = [
     ("steering", "Steering", "Turns faster."),
     ("tires", "Tires", "Curves push you less, and you keep more speed off the road."),
     ("bumper", "Bumper", "Cones and gravel slow you down less."),
+    ("nitrous", "Nitrous tank", "Start each stage with one more nitrous bottle for each level."),
 ]
 UPGRADE_COST = [80, 160, 300]
 MAX_LEVEL = 3
@@ -94,7 +136,18 @@ POWERUPS = {
     "shield": ("Shield", "Your next cone or crash will not count.", 0),
     "turbo": ("Turbo", "Extra speed for 6 seconds.", 6),
     "autopilot": ("Autopilot", "The car steers itself to the middle for 8 seconds.", 8),
+    "nitrous": ("Nitrous", "A nitrous bottle. Press N to fire it for a huge burst of speed.", 0),
 }
+NITROUS_SECS = 3.0
+NITROUS_MAX = 5
+SHOT_RANGE = 75.0       # metres ahead you can hit a target or a bomb
+SHOT_GAP = 0.35         # seconds between shots
+TARGET_CASH = 20
+BOMB_CASH = 25
+MEDALS = [("gold", "Gold", 0.95, 150), ("silver", "Silver", 1.05, 90), ("bronze", "Bronze", 1.2, 50)]
+NEW_BEST_CASH = 40
+RANGE_SECS = 45
+RANGE_HIT_CASH = 10
 
 ACHIEVEMENTS = [
     ("first_finish", "First Finish", "Finish any stage."),
@@ -112,6 +165,19 @@ ACHIEVEMENTS = [
     ("champion", "Champion", "Pass every stage."),
     ("big_saver", "Big Saver", "Have 1000 cash at once."),
     ("puppy_protector", "Puppy Protector", "Help 10 puppies cross the street safely."),
+    ("sharpshooter", "Sharpshooter", "Shoot 10 targets on the road."),
+    ("bomb_squad", "Bomb Squad", "Shoot 10 bombs."),
+    ("bomb_dodger", "Bomb Dodger", "Pass a stage that has bombs without hitting any."),
+    ("nitro_rush", "Nitro Rush", "Fire nitrous 10 times."),
+    ("speed_demon", "Speed Demon", "Reach 200 kilometers an hour."),
+    ("on_the_clock", "On the Clock", "Win any medal in a time trial."),
+    ("gold_rush", "Gold Rush", "Win a gold medal in a time trial."),
+    ("medal_case", "Medal Case", "Win a medal in 5 different time trials."),
+    ("range_rookie", "Range Rookie", "Score 10 in the shooting range."),
+    ("range_master", "Range Master", "Score 25 in the shooting range."),
+    ("mountain_goat", "Mountain Goat", "Pass the Mountain pass."),
+    ("road_warrior", "Road Warrior", "Drive 100 kilometers in total."),
+    ("high_roller", "High Roller", "Have 5000 cash at once."),
 ]
 ACHIEVEMENT_CASH = 50
 COIN_CASH = 10
@@ -137,8 +203,9 @@ SETTING_NAMES = {
 DEFAULTS = dict(stage=0, edge="rumble", guide="soft", speed="auto", difficulty="easy", voice="reader",
                 engine_vol=1.0, volume=0.7, rate="reader")
 PROGRESS = dict(cash=0, owned=["hatch"], vehicle="hatch", upgrades={}, achievements=[], passed=[],
-                total_coins=0, powerups=0, puppies=0)
-PUPPIES = [1, 2, 2, 2, 3]    # puppies that run into the street on each stage
+                total_coins=0, powerups=0, puppies=0, targets=0, bombs_shot=0, nitros=0, top_kmh=0,
+                distance=0.0, trials={}, range_best=0)
+PUPPIES = [1, 2, 2, 2, 3, 2, 2, 3, 2, 3]    # puppies that run into the street on each stage
 PUPPY_CASH = 15
 PUPPY_COLOURS = [(170, 110, 60), (230, 200, 150), (60, 45, 35), (240, 240, 235)]
 
@@ -157,17 +224,22 @@ HELP_LINES = [
     "Coins ring like little bells. Steer toward them. Each coin is worth 10 cash.",
     "Traffic cones make a hollow knock. Steer away from them.",
     "Puppies sometimes run out into the street. You hear them bark from their side, and their little paws. Steer around them, or slow down and wait while they cross. Each puppy that crosses safely gives 15 cash.",
-    "Power ups make a bloop bloop sound. Steer into them. You might get a magnet, a shield, turbo or autopilot.",
+    "Power ups make a bloop bloop sound. Steer into them. You might get a magnet, a shield, turbo, autopilot or a nitrous bottle.",
+    "Nitrous: press N to fire a nitrous bottle for 3 seconds of huge speed. You hear it hiss. Buy the Nitrous tank upgrade to start each stage with bottles.",
+    "Bombs tick on the road, faster as you get closer, and beep when they are very close. Hitting a bomb counts as a crash. Steer away, or shoot it.",
+    "Targets hum ahead of you. Steer until the hum is in the middle of your head, then press F to shoot. A target is worth 20 cash and a bomb 25. A higher hum means you are lined up.",
     "Finishing a stage wins cash. Passing a stage for the first time pays double.",
+    "Time trials are on the main menu. Race a stage you have passed against the clock for a gold, silver or bronze medal and extra cash. Beating your best time pays a bonus.",
+    "The shooting range is on the main menu. You stand still for 45 seconds. Left and Right turn your aim. Targets hum from where they are. When you are lined up the hum goes higher. Press F, Space or Enter to shoot. Do not shoot the ticking bombs.",
     "Spend cash in the Shop on new vehicles, and in Upgrades to make your vehicle better. Pick which vehicle to drive in the Garage.",
     "Achievements are special goals. Each one gives 50 cash.",
-    "While driving: S tells your speed, where you are and how far to go. O tells the goal. P or Space pauses. H tells the keys. Escape goes back to the menu.",
+    "While driving: F shoots. N fires nitrous. S tells your speed, where you are and how far to go. O tells the goal. P or Space pauses. H tells the keys. Escape goes back to the menu.",
     "In menus: Up and Down move, Left and Right change a setting, Enter chooses, Escape goes back.",
     "Difficulty is on the main menu: Easy, Medium or Hard. It starts on Easy. Hard pays the most cash.",
 ]
 
 DRIVE_HELP = ("E gets in or out. I starts or stops the engine. Left and Right arrows steer. Down brakes. "
-              "Up speeds up if speed control is on arrow keys. Control stops speech. Tab repeats. "
+              "Up speeds up if speed control is on arrow keys. F shoots. N fires nitrous. Control stops speech. Tab repeats. "
               "S tells your status. O tells the goal. P or Space pauses. Escape goes back to the menu.")
 
 
@@ -487,6 +559,9 @@ class EngineVoice:
         w = np.where(firing, 1.0, lumpy) / np.maximum(ks / cyl, 0.5) ** 0.8
         bright = 250 + thr_last * 1600 + rpm_a[-1] * 0.12
         w = w / (1 + (fk / bright) ** 2)
+        res = sp.get("res", 0)
+        if res:   # the exhaust pipe rings at its own pitch, like a real muffler
+            w = w * (1 + 1.6 * np.exp(-((fk - res) / (res * 0.45)) ** 2))
         w[fk > 3200] = 0
         w[fk < 25] *= 0.3
         w /= np.sqrt((w * w).sum()) * 2.5 + 1e-9
@@ -607,8 +682,67 @@ class ToneLoop:
         return (np.sin(ph) * self.gain.take(n)).astype(np.float32), self.pan.take(n)
 
 
+class Reverb:
+    """The space around one-shot sounds: each sound is convolved with a made-up stereo
+    echo tail, so a crash or a door sounds like it happens outdoors among buildings and
+    trees instead of inside your head. High pitches die away faster than low ones, as
+    they do in real places. The left and right tails differ, which makes the sound wide."""
+    SECS = 1.0
+
+    def __init__(self, seed=21):
+        n = int(self.SECS * SR)
+        t = np.arange(n) / SR
+        self.N = 1 << int(math.ceil(math.log2(CHUNK + n)))
+        self.H = []
+        rng = np.random.default_rng(seed)
+        for ch in range(2):
+            ir = np.zeros(n)
+            for k, (lo, hi, rt60) in enumerate(((60, 500, 0.9), (500, 2500, 0.65), (2500, 9000, 0.32))):
+                band = make_noise(lo, hi, seed + 10 * ch + k, n=n).astype(np.float64)
+                ir += band * np.exp(-6.9 * t / rt60)
+            ir[:int(0.012 * SR)] = 0              # sound takes a moment to come back
+            for _ in range(6):                    # a few early echoes off nearby walls
+                ir[int(rng.uniform(0.012, 0.045) * SR)] += rng.uniform(0.6, 1.4) * (1 if ch else -1)
+            ir /= np.sqrt(np.sum(ir * ir)) + 1e-9
+            self.H.append(np.fft.rfft(ir, self.N))
+        self.tail = np.zeros((self.N, 2), np.float32)
+        self.left = 0          # samples of tail still ringing
+
+    def process(self, x):
+        """x is the mono send for one chunk; returns the stereo echo for that chunk."""
+        n = len(x)
+        if np.any(x):
+            X = np.fft.rfft(x, self.N)
+            for ch in range(2):
+                self.tail[:, ch] += np.fft.irfft(X * self.H[ch], self.N).astype(np.float32)
+            self.left = self.N
+        if self.left <= 0:
+            return None
+        out = self.tail[:n].copy()
+        self.tail[:-n] = self.tail[n:]
+        self.tail[-n:] = 0
+        self.left -= n
+        return out
+
+
+def dry(fn):
+    """Sounds that must stay crisp and exactly placed, with no echo: cues you steer by,
+    menu clicks, and the power up sounds."""
+    def wrapper(self, *a, **k):
+        old, self.send = self.send, 0.0
+        try:
+            return fn(self, *a, **k)
+        finally:
+            self.send = old
+    return wrapper
+
+
+COIN = [(1, 1, 1), (1.59, 0.6, 0.8), (2.14, 0.45, 0.6), (2.65, 0.3, 0.5), (3.16, 0.2, 0.35)]
+
+
 # ---------------------------------------------------------------- the mixer and sound effects
 class Audio:
+    WET = 0.32
     def __init__(self, volume):
         self.master = volume
         self.clock = 0
@@ -629,7 +763,11 @@ class Audio:
         self.offroad = GrainVoice(self.gravel_g + self.rock_g)
         self.edgetone = ToneLoop()
         self.turbo = NoiseLoop(self.high, "sine", 0.3, 3.0)
-        self.voices = [self.tires, self.wind, self.rumble, self.gravel, self.offroad, self.edgetone, self.turbo]
+        self.nitro = NoiseLoop(self.high, "sine", 0.25, 11.0)
+        self.voices = [self.tires, self.wind, self.rumble, self.gravel, self.offroad, self.edgetone, self.turbo,
+                       self.nitro]
+        self.send = 1.0
+        self.reverb = Reverb()
         init = pygame.mixer.get_init()
         self.channel = pygame.mixer.Channel(0) if init else None
         self.size = init[1] if init else -16
@@ -649,7 +787,8 @@ class Audio:
             L += m * pl
             R += m * pr
         keep = []
-        for start, data in self.shots:
+        wet = np.zeros(n, np.float32)
+        for start, data, send in self.shots:
             rel = start - self.clock
             if rel < n:
                 a = max(0, -rel)
@@ -658,9 +797,15 @@ class Audio:
                 if b > a:
                     L[lo:lo + b - a] += data[a:b, 0]
                     R[lo:lo + b - a] += data[a:b, 1]
+                    if send:
+                        wet[lo:lo + b - a] += (data[a:b, 0] + data[a:b, 1]) * (0.5 * send)
             if start + len(data) > self.clock + n:
-                keep.append((start, data))
+                keep.append((start, data, send))
         self.shots = keep
+        echo = self.reverb.process(wet * self.WET)
+        if echo is not None:
+            L += echo[:, 0]
+            R += echo[:, 1]
         self.clock += n
         out = np.stack([L, R], axis=1) * self.master
         # Soft limiter: quiet sounds pass untouched, loud peaks are rounded off instead of distorting.
@@ -689,12 +834,13 @@ class Audio:
         self.engine.gain.target = 0
         for v in self.voices:
             v.gain.target = 0
+        self.nitro.gain.target = 0
 
     # --- one-shot building blocks
     def add(self, mono, pan=0.0, delay=0.0):
         pl, pr = pan_lr(pan)
         data = np.stack([mono * pl, mono * pr], axis=1).astype(np.float32)
-        self.shots.append((self.clock + int(delay * SR), data))
+        self.shots.append((self.clock + int(delay * SR), data, self.send))
 
     def tone(self, freq, dur, vol, pan=0.0, wave="sine", delay=0.0):
         n = int((dur + 0.03) * SR)
@@ -751,21 +897,50 @@ class Audio:
         env = np.minimum(1, np.minimum(np.arange(n), n - np.arange(n)) / (0.01 * SR))
         self.add((np.sin(ph) * env * vol).astype(np.float32), pan, delay)
 
+    def clicks(self, count, dur, centre, vol, pan=0.0, delay=0.0, spread=0.0):
+        """Many tiny clicks at random over a stretch of time: claps, crackle, tinkling glass."""
+        n = int((dur + 0.02) * SR)
+        out = np.zeros(n, np.float32)
+        for _ in range(count):
+            m = int(SR * random.uniform(0.003, 0.012))
+            c = centre * random.uniform(1 - spread, 1 + spread)
+            s = random.randrange(0, n - m)
+            out[s:s + m] += (band_click(m, c, c * 0.5, RNG) * random.uniform(0.3, 1.0)).astype(np.float32)
+        self.add(out * vol, pan, delay)
+
+    def scrape(self, dur, vol, pan=0.0, delay=0.0, rate=23.0):
+        """Metal or plastic dragged along the road: rough noise that judders."""
+        n = int(dur * SR)
+        t = np.arange(n) / SR
+        start = random.randrange(len(self.mid))
+        x = self.mid[(start + np.arange(n)) % len(self.mid)]
+        x = x * (0.6 + 0.4 * np.sin(TWO_PI * rate * t)) * np.exp(-t / (dur * 0.35)) * np.minimum(1, t / 0.01)
+        self.add((x * vol).astype(np.float32), pan, delay)
+
     # --- game sounds
+    @dry
     def coin_ahead(self, vol, pan):
-        self.bell(2093, 0.25, vol, pan)
+        # A coin is a little metal disc: its ring has the uneven overtones of a plate.
+        self.partials(2600, 0.3, vol, COIN, pan)
+        self.partials(3300, 0.22, vol * 0.5, COIN, pan, 0.05)
 
     def coin_get(self):
-        self.bell(1568, 0.5, 0.28)
-        self.bell(2093, 0.7, 0.28, delay=0.08)
+        self.partials(2900, 0.35, 0.22, COIN)
+        self.partials(3700, 0.3, 0.18, COIN, 0.2, 0.04)
+        self.bell(1568, 0.5, 0.22, delay=0.07)
+        self.bell(2093, 0.7, 0.24, delay=0.15)
 
+    @dry
     def cone_ahead(self, vol, pan):
         # A hollow plastic knock: low partials that die away fast.
         self.partials(190, 0.14, vol, [(1, 1, 0.6), (2.3, 0.5, 0.35), (3.9, 0.2, 0.2)], pan)
 
     def cone_hit(self, pan):
+        # A hollow plastic bonk, the cone scraping away, then one bounce.
         self.partials(160, 0.35, 0.5, [(1, 1, 0.5), (2.2, 0.6, 0.3), (3.6, 0.3, 0.2)], pan)
         self.noise(0.25, 0.4, self.mid, pan, then=self.low)
+        self.scrape(0.45, 0.18, clamp(pan * 1.3, -1, 1), 0.06, rate=31)
+        self.partials(210, 0.2, 0.25, [(1, 1, 0.5), (2.3, 0.5, 0.3)], clamp(pan * 1.5, -1, 1), 0.3)
 
     def crash(self):
         # A heavy thump, crunching metal, then bits of glass.
@@ -779,18 +954,84 @@ class Audio:
         for _ in range(14):
             self.partials(random.uniform(3000, 7500), 0.1, random.uniform(0.04, 0.1),
                           [(1, 1, 1), (2.7, 0.4, 0.5)], random.uniform(-0.9, 0.9), random.uniform(0.15, 0.9))
+        self.noise(0.9, 0.3, self.low, delay=0.03)   # the deep boom of the body
+        self.scrape(0.8, 0.22, 0.0, 0.08)            # metal dragging on the road
+
+    def explosion(self, vol=1.0, pan=0.0, delay=0.0):
+        """A bomb: a deep boom, the blast, crackling, then bits landing all around."""
+        vol *= 0.55
+        self.sweep(75, 22, 1.2, 0.8 * vol, pan, delay)
+        self.noise(1.6, 0.9 * vol, self.low, pan, delay)
+        self.noise(0.5, 0.6 * vol, self.high, pan, delay, then=self.low)
+        self.clicks(160, 1.2, 2500, 0.5 * vol, pan, delay + 0.02, 0.6)
+        for _ in range(10):
+            self.partials(random.uniform(300, 1500), 0.15, 0.08 * vol, [(1, 1, 1), (1.7, 0.5, 0.6), (2.9, 0.3, 0.4)],
+                          clamp(pan + random.uniform(-0.5, 0.5), -1, 1), delay + random.uniform(0.3, 1.3))
+
+    def shoot(self):
+        """A blaster shot: a sharp crack, a falling pew, and a thump you feel."""
+        self.noise(0.05, 0.45, self.high)
+        self.sweep(1800, 250, 0.16, 0.3)
+        self.partials(90, 0.12, 0.35, [(1, 1, 1), (2.1, 0.4, 0.5)])
+
+    def miss(self, pan):
+        self.sweep(3200, 1700, 0.28, 0.1, pan, 0.08)
+
+    @dry
+    def target_ahead(self, vol, pan, locked):
+        """A target hums. When you are lined up with it, the hum jumps higher."""
+        f = 660.0 if locked else 440.0
+        n = int(0.14 * SR)
+        t = np.arange(n) / SR
+        s = np.sin(TWO_PI * f * t) + np.sin(TWO_PI * f * 1.012 * t) + 0.3 * np.sin(TWO_PI * 2 * f * t)
+        self.add((s * np.sin(np.pi * t / 0.14) ** 2 * vol * 0.4).astype(np.float32), pan)
+
+    def target_hit(self, pan):
+        self.bell(1760, 0.6, 0.3, pan)
+        self.bell(2637, 0.5, 0.2, pan, 0.08)
+        self.clicks(60, 0.35, 5000, 0.25, pan, 0.02, 0.4)
+
+    @dry
+    def bomb_tick(self, vol, pan, tock):
+        self.partials(2600 if tock else 3100, 0.03, vol, [(1, 1, 1), (2.4, 0.5, 0.5)], pan)
+
+    @dry
+    def bomb_beep(self, vol, pan):
+        self.tone(1900, 0.05, vol, pan, "square")
+
+    def nitro_fire(self):
+        self.noise(0.35, 0.3, self.high)
+        self.whoosh(1.4, 0.5, delay=0.05)
+        self.sweep(90, 45, 0.5, 0.35)
+
+    def cheer(self, delay=0.0, dur=2.6):
+        """A crowd at the finish line: voices as a swelling roar, and lots of clapping."""
+        n = int(dur * SR)
+        t = np.arange(n) / SR
+        start = random.randrange(len(self.mid))
+        idx = (start + np.arange(n)) % len(self.mid)
+        env = np.minimum(1, t / 0.35) * np.minimum(1, (dur - t) / 1.2)
+        wobble = 0.75 + 0.25 * np.sin(TWO_PI * 1.3 * t) * np.sin(TWO_PI * 0.7 * t + 1)
+        roar = (self.mid[idx] * 0.7 + self.breathn[idx] * 0.5) * env * wobble
+        self.add((roar * 0.22).astype(np.float32), -0.3, delay)
+        self.add((np.roll(roar, 4800) * 0.22).astype(np.float32), 0.3, delay)
+        self.clicks(130, dur - 0.4, 1400, 0.3, -0.6, delay + 0.1, 0.5)
+        self.clicks(130, dur - 0.4, 1600, 0.3, 0.6, delay + 0.15, 0.5)
 
     def shift(self):
         self.partials(95, 0.08, 0.12, [(1, 1, 1), (2.6, 0.4, 0.5)])
 
+    @dry
     def curve_tick(self, pan):
         self.tone(1000, 0.04, 0.25, pan)
         self.tone(1000, 0.04, 0.25, pan, delay=0.12)
 
+    @dry
     def power_ahead(self, vol, pan):
         self.sweep(700, 1400, 0.07, vol, pan)
         self.sweep(900, 1800, 0.07, vol, pan, delay=0.1)
 
+    @dry
     def power_get(self, kind):
         self.sweep(400, 2000, 0.35, 0.3)
         if kind == "magnet":
@@ -803,10 +1044,13 @@ class Audio:
                 self.bell(random.uniform(2000, 3200), 0.6, 0.08, random.uniform(-0.5, 0.5), 0.35 + i * 0.05)
         elif kind == "turbo":
             self.whoosh(0.9, 0.6, delay=0.3)
+        elif kind == "nitrous":
+            self.noise(0.5, 0.25, self.high, delay=0.35)
         else:
             self.tone(880, 0.1, 0.25, delay=0.4)
             self.tone(1320, 0.15, 0.25, delay=0.55)
 
+    @dry
     def power_end(self):
         self.tone(1320, 0.1, 0.2)
         self.tone(880, 0.15, 0.2, delay=0.13)
@@ -839,6 +1083,7 @@ class Audio:
         self.bark(0.25, pan, 2.1, delay=0.17)
         self.bark(0.22, pan, 2.0, delay=0.34)
 
+    @dry
     def shield_used(self, pan):
         self.sweep(320, 120, 0.25, 0.4, pan)
         self.bell(2637, 0.5, 0.2, pan, 0.05)
@@ -847,34 +1092,49 @@ class Audio:
         for i, f in enumerate([523, 659, 784, 1047]):
             self.tone(f, 0.6 if i == 3 else 0.18, 0.3, wave="triangle", delay=i * 0.15)
             self.bell(f * 2, 0.5, 0.12, delay=i * 0.15)
+        for f in (523, 659, 784):   # the last note becomes a full chord
+            self.tone(f, 0.9, 0.12, wave="triangle", delay=0.45)
+        self.cheer(0.3)
 
     def fail(self):
         for i, f in enumerate([392, 330, 262]):
             self.tone(f, 0.35, 0.35, wave="triangle", delay=i * 0.3)
+        self.sweep(180, 90, 0.6, 0.15, delay=0.9)
 
     def achievement(self, delay=0.0):
         for i, f in enumerate([784, 988, 1175, 1568]):
             self.bell(f, 0.9, 0.25, delay=delay + i * 0.1)
+        self.clicks(30, 0.8, 6500, 0.08, 0.0, delay + 0.15, 0.3)
 
     def cash(self):
         self.noise(0.12, 0.25, self.mid)
         self.bell(2093, 0.6, 0.3, delay=0.06)
         self.bell(2637, 0.8, 0.3, delay=0.16)
 
+    @dry
     def denied(self):
-        self.tone(220, 0.25, 0.3, wave="triangle")
+        self.tone(220, 0.25, 0.25, wave="triangle")
+        self.tone(207, 0.25, 0.15, wave="triangle")
 
     def count(self, go):
-        self.tone(880 if go else 440, 0.5 if go else 0.2, 0.35, wave="square")
+        # Start lights: a clean beep with a little ring, higher and longer for go.
+        f, d = (880, 0.5) if go else (440, 0.2)
+        self.tone(f, d, 0.28, wave="triangle")
+        self.tone(f * 2, d, 0.08)
+        self.bell(f * 2, d + 0.2, 0.06)
 
+    @dry
     def guide(self, vol, pan):
         self.tone(660, 0.07, vol, pan)
 
+    @dry
     def edge_beep(self, close, pan):
         self.tone(700 + close * 500, 0.05, 0.22, pan, "square")
 
+    @dry
     def click(self):
-        self.tone(1200, 0.03, 0.12)
+        # A soft tick, like a good switch.
+        self.partials(1700, 0.03, 0.12, [(1, 1, 1), (2.6, 0.35, 0.4)])
 
     # --- getting in and out, starting and stopping
     def latch(self, delay=0.0, pan=0.0):
@@ -958,19 +1218,29 @@ PALETTE = {
     "night": dict(sky_top=(4, 6, 22), sky_bot=(24, 30, 72), grass=((16, 52, 26), (12, 44, 21)),
                   road=((58, 58, 66), (52, 52, 60)), rumble=((150, 30, 30), (175, 175, 175)),
                   line=(230, 230, 160), hill=(14, 28, 30), far_hill=(26, 36, 64), text=(255, 255, 255)),
+    "desert": dict(sky_top=(90, 150, 225), sky_bot=(240, 215, 170), grass=((222, 190, 120), (210, 176, 106)),
+                   road=((98, 96, 96), (90, 88, 88)), rumble=((215, 40, 40), (242, 242, 242)),
+                   line=(250, 225, 90), hill=(196, 130, 80), far_hill=(215, 165, 120), text=(255, 255, 255)),
+    "mountain": dict(sky_top=(60, 115, 210), sky_bot=(195, 225, 250), grass=((58, 128, 70), (50, 114, 62)),
+                     road=((104, 104, 110), (96, 96, 102)), rumble=((215, 40, 40), (242, 242, 242)),
+                     line=(245, 245, 245), hill=(110, 120, 130), far_hill=(160, 175, 195), text=(255, 255, 255)),
 }
 LOOK = {"hatch": (205, 45, 45), "pickup": (40, 90, 195), "electric": (236, 236, 242), "sports": (246, 200, 30),
-        "motorcycle": (32, 32, 38), "racecar": (30, 170, 82)}
+        "motorcycle": (32, 32, 38), "racecar": (30, 170, 82), "muscle": (150, 20, 30), "rally": (30, 80, 200),
+        "monster": (120, 40, 170), "supercar": (255, 120, 0)}
 EXHAUST = {"hatch": [(80, 152)], "pickup": [(62, 156)], "sports": [(122, 152), (158, 152)],
-           "motorcycle": [(178, 138)], "racecar": [(140, 152)], "electric": []}
+           "motorcycle": [(178, 138)], "racecar": [(140, 152)], "electric": [],
+           "muscle": [(70, 152), (210, 152)], "rally": [(196, 150)], "monster": [(40, 112), (240, 112)],
+           "supercar": [(124, 146), (140, 146), (156, 146)]}
 YELLOW = (255, 220, 60)
 CYAN = (90, 230, 255)
 ORANGE = (255, 140, 30)
 
 
 # Each stage has its own countryside.
-STAGE_THEME = ["meadow", "forest", "farm", "works", "city"]
 THEMES = {
+    "desert": (0.45, ["cactus", "cactus", "rock", "rock", "bush"]),
+    "mountain": (0.8, ["pine", "pine", "rock", "rock", "tree"]),
     "meadow": (0.55, ["bush", "bush", "flowers", "flowers", "tree"]),
     "forest": (0.85, ["tree", "pine", "pine", "bush"]),
     "farm": (0.65, ["fence", "fence", "hay", "tree", "barn"]),
@@ -1069,6 +1339,17 @@ def draw_scenery(s, kind, x, y, sc, r, night, side):
                         wy = body.y + body.h * (ry + 0.25) / rows
                         col = (255, 220, 120) if night else (90, 120, 160)
                         R(s, col, (wx, wy, body.w / cols * 0.5, body.h / rows * 0.45))
+    elif kind == "cactus":
+        g = darker((60, 140, 70), shade)
+        R(s, g, (x - m(0.25), y - m(3.0), m(0.5) + 1, m(3.0)), border_radius=max(1, int(m(0.25))))
+        R(s, g, (x - m(1.0), y - m(2.2), m(0.35) + 1, m(1.1)), border_radius=max(1, int(m(0.17))))
+        R(s, g, (x - m(1.0), y - m(1.3), m(0.9), m(0.3) + 1))
+        R(s, g, (x + m(0.6), y - m(2.6), m(0.35) + 1, m(1.2)), border_radius=max(1, int(m(0.17))))
+        R(s, g, (x + m(0.1), y - m(1.7), m(0.8), m(0.3) + 1))
+    elif kind == "rock":
+        g = darker((150 + int(30 * r), 130 + int(20 * r), 115), shade)
+        pygame.draw.ellipse(s, g, (x - m(0.9), y - m(0.9), m(1.8) + 1, m(1.0) + 1))
+        pygame.draw.ellipse(s, lighter(g, 1.05, 12), (x - m(0.5), y - m(0.85), m(0.6) + 1, m(0.3) + 1))
     elif kind in ("curve_left", "curve_right"):
         R(s, darker((120, 120, 120), shade), (x - m(0.05), y - m(2.0), m(0.1) + 1, m(2.0)))
         cy = y - m(2.3)
@@ -1178,6 +1459,47 @@ def car_sprite(vid, braking, night):
         R(s, col, (26, 54, 10, 38)); R(s, col, (244, 54, 10, 38))
         R(s, (255, 255, 255), (118, 112, 44, 20), border_radius=4)
         R(s, lamp, (130, 140, 20, 8), border_radius=2)
+    elif vid == "muscle":
+        R(s, tyre, (28, 138, 56, 26), border_radius=5); R(s, tyre, (196, 138, 56, 26), border_radius=5)
+        P(s, dark, [(76, 104), (204, 104), (186, 64), (94, 64)])
+        P(s, glass, [(86, 100), (194, 100), (180, 70), (100, 70)])
+        R(s, col, (16, 100, 248, 52), border_radius=10)
+        R(s, (245, 245, 245), (118, 64, 14, 88)); R(s, (245, 245, 245), (148, 64, 14, 88))
+        R(s, lamp, (24, 110, 70, 12), border_radius=3); R(s, lamp, (186, 110, 70, 12), border_radius=3)
+        R(s, (160, 160, 165), (14, 144, 252, 8), border_radius=3)
+    elif vid == "rally":
+        R(s, tyre, (36, 136, 48, 26), border_radius=5); R(s, tyre, (196, 136, 48, 26), border_radius=5)
+        P(s, dark, [(64, 96), (216, 96), (196, 48), (84, 48)])
+        P(s, glass, [(76, 91), (204, 91), (188, 55), (92, 55)])
+        R(s, col, (28, 94, 224, 56), border_radius=12)
+        R(s, (250, 250, 250), (28, 116, 224, 8))
+        R(s, (25, 25, 25), (40, 38, 200, 10), border_radius=3)
+        R(s, (25, 25, 25), (56, 44, 8, 16)); R(s, (25, 25, 25), (216, 44, 8, 16))
+        R(s, lamp, (36, 102, 40, 12), border_radius=3); R(s, lamp, (204, 102, 40, 12), border_radius=3)
+        pygame.draw.circle(s, (250, 250, 250), (140, 132), 13)
+        R(s, (25, 25, 25), (136, 124, 8, 16))
+    elif vid == "monster":
+        R(s, tyre, (6, 86, 74, 82), border_radius=16); R(s, tyre, (200, 86, 74, 82), border_radius=16)
+        for tx in (12, 206):
+            for ty in range(92, 162, 12):
+                R(s, (40, 40, 44), (tx, ty, 62, 4))
+        R(s, (70, 70, 76), (70, 96, 140, 10))
+        P(s, dark, [(78, 64), (202, 64), (190, 18), (90, 18)])
+        P(s, glass, [(88, 60), (192, 60), (182, 25), (98, 25)])
+        R(s, col, (36, 60, 208, 44), border_radius=8)
+        R(s, lamp, (40, 66, 18, 30), border_radius=3); R(s, lamp, (222, 66, 18, 30), border_radius=3)
+        R(s, (230, 230, 60), (90, 72, 100, 8), border_radius=3)
+    elif vid == "supercar":
+        R(s, tyre, (24, 142, 60, 22), border_radius=5); R(s, tyre, (196, 142, 60, 22), border_radius=5)
+        P(s, dark, [(90, 118), (190, 118), (172, 88), (108, 88)])
+        P(s, glass, [(98, 114), (182, 114), (168, 93), (112, 93)])
+        P(s, col, [(10, 156), (270, 156), (256, 114), (24, 114)])
+        R(s, (25, 25, 25), (20, 98, 240, 7), border_radius=3)
+        R(s, (25, 25, 25), (40, 104, 6, 12)); R(s, (25, 25, 25), (234, 104, 6, 12))
+        R(s, lamp, (30, 122, 220, 6), border_radius=3)
+        R(s, (30, 30, 30), (100, 136, 80, 14), border_radius=4)
+        for x, y in EXHAUST["supercar"]:
+            pygame.draw.circle(s, (150, 150, 155), (x, y - 2), 5)
     return s
 
 
@@ -1224,6 +1546,7 @@ class View:
         self.shadow = pygame.Surface((260, 34), pygame.SRCALPHA)
         pygame.draw.ellipse(self.shadow, (0, 0, 0, 95), (0, 0, 260, 34))
         self.bubble = {}
+        self.booms = []
 
     # --- little effects the game can trigger
     def pop(self, text, color):
@@ -1273,7 +1596,7 @@ class View:
 
     # --- the road
     def scene(self, s, z, car_x, curve_at, night, objects=(), finish=None, dt=0.0, theme="forest", segs=()):
-        pal = PALETTE["night" if night else "day"]
+        pal = PALETTE["night" if night else (theme if theme in PALETTE else "day")]
         for i in range(14):
             t = i / 13
             c = tuple(int(pal["sky_top"][k] + (pal["sky_bot"][k] - pal["sky_top"][k]) * t) for k in range(3))
@@ -1283,6 +1606,14 @@ class View:
                 pygame.draw.circle(s, (230, 230, 255), (x, y), r)
             pygame.draw.circle(s, (240, 240, 220), (660, 110), 28)
         else:
+            if theme == "mountain":
+                peaks = [(-100, HORIZON), (60, HORIZON - 150), (200, HORIZON - 60), (330, HORIZON - 190),
+                         (480, HORIZON - 80), (640, HORIZON - 170), (800, HORIZON - 70), (960, HORIZON - 160),
+                         (1100, HORIZON)]
+                pygame.draw.polygon(s, (130, 140, 155), peaks)
+                for (x0, y0), (x1, y1), (x2, y2) in zip(peaks, peaks[1:], peaks[2:]):
+                    if y1 < y0 and y1 < y2 and HORIZON - y1 > 120:
+                        pygame.draw.polygon(s, (245, 248, 252), [(x1, y1), (x1 - 28, y1 + 34), (x1 + 28, y1 + 34)])
             pygame.draw.circle(s, (255, 240, 170), (660, 110), 34)
             for c in self.clouds:
                 c[0] += dt * 7 * c[2]
@@ -1406,6 +1737,22 @@ class View:
                 pygame.draw.polygon(s, (250, 250, 250), [(x - w * 0.55, y - h * 0.45), (x + w * 0.55, y - h * 0.45),
                                                          (x + w * 0.35, y - h * 0.62), (x - w * 0.35, y - h * 0.62)])
                 pygame.draw.rect(s, (200, 90, 10), (x - w * 1.25, y - 0.06 * sc, w * 2.5, 0.08 * sc + 1))
+            elif ob["type"] == "bomb":
+                r = max(2, int(0.32 * sc))
+                cy = int(y - 0.35 * sc)
+                pygame.draw.circle(s, (25, 25, 30), (int(x), cy), r)
+                if r > 5:
+                    pygame.draw.circle(s, (90, 90, 100), (int(x - r * 0.35), int(cy - r * 0.35)), max(1, r // 4))
+                    pygame.draw.line(s, (160, 120, 60), (x + r * 0.5, cy - r * 0.8), (x + r * 0.9, cy - r * 1.3),
+                                     max(1, r // 6))
+                spark = (255, 230, 80) if pulse > 0.5 else (255, 120, 30)
+                pygame.draw.circle(s, spark, (int(x + r * 0.9), int(cy - r * 1.3)), max(1, int(r * 0.25)))
+            elif ob["type"] == "target":
+                r = max(2, int(0.42 * sc))
+                cy = int(y - 1.4 * sc)
+                pygame.draw.line(s, (90, 90, 95), (x, y), (x, cy), max(1, int(0.05 * sc)))
+                for k, col in enumerate(((230, 30, 30), (250, 250, 250), (230, 30, 30), (250, 250, 250))):
+                    pygame.draw.circle(s, col, (int(x), cy), max(1, int(r * (1 - k * 0.24))))
             elif ob["type"] == "puppy":
                 if ob["state"] != "waiting":
                     draw_puppy(s, x, y, min(sc * 2.4, 200), ob["dir"], self.game.now, ob["state"] != "sit", ob["colour"])
@@ -1415,6 +1762,15 @@ class View:
                 pts_d = [(x, cy - r), (x + r, cy), (x, cy + r), (x - r, cy)]
                 pygame.draw.polygon(s, CYAN, pts_d)
                 pygame.draw.polygon(s, (255, 255, 255), pts_d, max(1, int(r / 6)))
+        for b in self.booms:
+            dist = (b[0] - z) * 0.6
+            if near_d < dist < D:
+                p = project(dist, b[1])
+                if p:
+                    k = b[2] / 0.6
+                    rr = max(3, int(p[2] * 3.0 * (1.2 - k)))
+                    pygame.draw.circle(s, (255, 200, 60), (int(p[0]), int(p[1] - p[2])), rr)
+                    pygame.draw.circle(s, (255, 90, 20), (int(p[0]), int(p[1] - p[2])), max(1, int(rr * 0.6)))
         return pts
 
     def vehicle(self, s, vid, x, bottom, steer, braking, engine_on, electric, night, dt, inside=True):
@@ -1468,6 +1824,12 @@ class View:
                 cx_, cy_ = VW / 2, HORIZON + 30
                 pygame.draw.line(s, (255, 255, 255), (cx_ + side * math.cos(a) * r1, cy_ + math.sin(a) * r1 * 0.5),
                                  (cx_ + side * math.cos(a) * r2, cy_ + math.sin(a) * r2 * 0.5), 2)
+        if gs.get("nitrous", 0) > 0:
+            for ex, ey in EXHAUST.get(vid, []) or [(140, 150)]:
+                fx, fy = r.left + ex, r.top + ey
+                ln = random.uniform(30, 52)
+                pygame.draw.polygon(s, (60, 120, 255), [(fx - 9, fy), (fx + 9, fy), (fx, fy + ln)])
+                pygame.draw.polygon(s, (190, 230, 255), [(fx - 4, fy), (fx + 4, fy), (fx, fy + ln * 0.6)])
         if gs["magnet"] > 0:
             k = 0.5 + 0.5 * math.sin(now * 8)
             ring = r.inflate(60 + 30 * k, 40 + 20 * k)
@@ -1487,12 +1849,17 @@ class View:
         g, s = self.game, self.surf
         st = g.state
         driving_states = ("ready", "countdown", "driving", "paused", "result")
-        if st in driving_states:
-            night = g.stage_i == len(STAGES) - 1
+        for b in self.booms:
+            b[2] -= dt
+        self.booms = [b for b in self.booms if b[2] > 0]
+        if st == "range":
+            self.range(s, dt)
+        elif st in driving_states:
+            night = bool(g.stage.get("night"))
             gs = g.g
             finish = g.stage["len"] - g.car["z"]
             self.scene(s, g.car["z"], g.car["x"], g.curve_at, night, g.objects, finish, dt,
-                       theme=STAGE_THEME[g.stage_i], segs=g.road)
+                       theme=g.stage.get("theme", "forest"), segs=g.road)
             v = g.vehicle()
             self.vehicle(s, v["id"], VW // 2, VH - 92, getattr(g, "steer_vis", 0), getattr(g, "braking", False),
                          gs["engine_on"] and st != "paused", v["engine"]["kind"] == "electric", night, dt,
@@ -1517,9 +1884,17 @@ class View:
         self.pops = [p for p in self.pops[-3:] if p[2] - dt > 0]
         for n, p in enumerate(reversed(self.pops)):
             p[2] -= dt
-            if st == "driving":
+            if st in ("driving", "range"):
                 y = VH // 2 - 60 - n * 60 - int((1.2 - p[2]) * 50)
                 self.text(s, p[0], self.f_big, p[1], (VW // 2, y), center=True)
+        if st == "range" and g.rng["done"]:
+            box = pygame.Rect(120, 90, VW - 240, 300)
+            self.panel(s, box, 200)
+            self.text(s, "Time is up!", self.f_big, (120, 255, 140), (VW // 2, box.y + 40), center=True)
+            ly = box.y + 80
+            for line in self.wrap(g.speech.last, self.f_small, box.w - 40)[:8]:
+                self.text(s, line, self.f_small, (255, 255, 255), (box.x + 20, ly))
+                ly += 28
         if st in ("countdown",):
             n = 3 - g.cd_beeps
             self.text(s, str(n) if n > 0 else "GO!", self.f_huge, YELLOW, (VW // 2, VH // 2 - 40), center=True)
@@ -1541,7 +1916,8 @@ class View:
         sp = g.vehicle()["engine"]
         gear = "E" if sp["kind"] == "electric" else str(gs["gear"] + 1)
         self.text(s, f"Gear {gear}", self.f_small, (200, 200, 200), (160, 30))
-        self.text(s, g.title, self.f_med, YELLOW, (VW // 2, 18), center=True)
+        title = g.title + (f"  {gs['time']:.1f}s" if g.trial else "")
+        self.text(s, title, self.f_med, YELLOW, (VW // 2, 18), center=True)
         frac = clamp(car["z"] / st["len"], 0, 1)
         bar = pygame.Rect(VW // 2 - 160, 40, 320, 12)
         pygame.draw.rect(s, (70, 70, 70), bar, border_radius=6)
@@ -1551,6 +1927,8 @@ class View:
         info = f"Coins {gs['coins']}  Pups {gs['puppies']}"
         if st["cones"]:
             info += f"  Cones {gs['cones']}"
+        if st.get("targets"):
+            info += f"  Hits {gs['targets']}"
         if g.time_limit:
             info += f"  {max(0, round(g.time_limit - gs['time']))}s"
         self.text(s, info, self.f_small, (255, 255, 255), (VW - 270, 38))
@@ -1558,6 +1936,10 @@ class View:
         icons = [(POWERUPS[k][0], f" {math.ceil(gs[k])}s") for k in ("magnet", "turbo", "autopilot") if gs[k] > 0]
         if gs["shield"]:
             icons.append(("Shield", ""))
+        if gs["nitrous"] > 0:
+            icons.append(("NITROUS", f" {math.ceil(gs['nitrous'])}s"))
+        if gs["bottles"]:
+            icons.append(("Nitrous bottles", f" {gs['bottles']}"))
         for name, left in icons:
             self.text(s, f"{name}{left}", self.f_small, CYAN, (VW - 270, y))
             y += 28
@@ -1575,13 +1957,43 @@ class View:
         if g.state == "result":
             box = pygame.Rect(120, 90, VW - 240, 300)
             self.panel(s, box, 200)
-            title = "Stage complete!" if g.result_ok else "Stage not passed"
+            title = g.result_title
             self.text(s, title, self.f_big, (120, 255, 140) if g.result_ok else (255, 140, 120),
                       (VW // 2, box.y + 40), center=True)
             ly = box.y + 80
             for line in self.wrap(g.speech.last, self.f_small, box.w - 40)[:8]:
                 self.text(s, line, self.f_small, (255, 255, 255), (box.x + 20, ly))
                 ly += 28
+
+    def range(self, s, dt):
+        """The shooting range: targets standing in a field, and your aim."""
+        g = self.game
+        r = g.rng
+        self.scene(s, 0.0, 0.0, lambda zz: 0.0, False, dt=dt, theme="farm")
+        cx = VW / 2
+        for t in r["targets"]:
+            x = cx + t["x"] * 380
+            y = HORIZON + 120
+            col = (25, 25, 30) if t["bomb"] else None
+            pygame.draw.line(s, (90, 90, 95), (x, y + 60), (x, y), 4)
+            if col:
+                pygame.draw.circle(s, col, (int(x), y), 26)
+                pygame.draw.circle(s, (255, 200, 60), (int(x + 22), y - 26), 6)
+            else:
+                for k, c in enumerate(((230, 30, 30), (250, 250, 250), (230, 30, 30), (250, 250, 250))):
+                    pygame.draw.circle(s, c, (int(x), y), int(34 * (1 - k * 0.24)))
+        ax = cx + r["aim"] * 380
+        ay = HORIZON + 120
+        lock = (90, 255, 120) if g.range_locked() else (255, 255, 255)
+        pygame.draw.circle(s, lock, (int(ax), ay), 44, 3)
+        pygame.draw.line(s, lock, (ax - 60, ay), (ax + 60, ay), 3)
+        pygame.draw.line(s, lock, (ax, ay - 60), (ax, ay + 60), 3)
+        top = pygame.Rect(0, 0, VW, 64)
+        self.panel(s, top, 150)
+        self.text(s, "Shooting range", self.f_med, YELLOW, (VW // 2, 18), center=True)
+        self.text(s, f"Score {r['score']}", self.f_big, (255, 255, 255), (16, 8))
+        self.text(s, f"{max(0, math.ceil(RANGE_SECS - r['time']))}s", self.f_big, (255, 255, 255), (VW - 120, 8))
+        self.text(s, f"Best {self.game.progress['range_best']}", self.f_small, (200, 200, 200), (VW // 2 - 40, 40))
 
     def menu(self, s):
         g = self.game
@@ -1612,7 +2024,8 @@ class View:
 
     def speech_bar(self, s):
         msg = self.game.speech.last
-        if not msg or self.game.state == "result":
+        g = self.game
+        if not msg or g.state == "result" or (g.state == "range" and g.rng["done"]):
             return
         lines = self.wrap(msg, self.f_small, VW - 40)[-3:]
         h = 14 + 28 * len(lines)
@@ -1670,6 +2083,9 @@ class Game:
         self.stage_i = 0
         self.stage = STAGES[0]
         self.result_ok = False
+        self.result_title = ""
+        self.trial = False
+        self.rng = None
         self.title = APP
         self.menus = [Menu("Main menu", self.main_items)]
 
@@ -1708,6 +2124,9 @@ class Game:
         return [
             Item(f"Play stage {s + 1}, {STAGES[s]['name']}.{passed} Left and Right arrows pick the stage.",
                  enter=lambda: self.setup_stage(self.settings["stage"]), change=self.change_stage),
+            Item("Time trials. Race a stage you have passed against the clock, for medals and cash.",
+                 enter=lambda: self.open(Menu("Time trials", self.trial_items))),
+            Item(f"Shooting range. Your best score is {p['range_best']}.", enter=self.setup_range),
             Item(f"Difficulty: {self.choice_label('difficulty')}. Left and Right arrows change it.",
                  enter=lambda: self.change_setting("difficulty", 1),
                  change=lambda step: self.change_setting("difficulty", step)),
@@ -1756,6 +2175,37 @@ class Game:
                               enter=lambda key=key: self.buy_upgrade(key)))
         return items
 
+    def trial_key(self, i):
+        return f"{self.settings['difficulty']}:{i}"
+
+    def medal_times(self, i):
+        """Medal times for a stage: how long it takes at the stage's own speed, times a factor."""
+        st = STAGES[i]
+        ideal = st["len"] / (st["kmh"] / 3.6 * DIFFICULTY[self.settings["difficulty"]]["speed"])
+        return [round(ideal * f, 1) for _, _, f, _ in MEDALS]
+
+    def trial_items(self):
+        p = self.progress
+        diff = self.choice_label("difficulty").split(",")[0]
+        items = [Item(f"Time trials on {diff}. Beat the clock for a medal: gold pays 150 cash, silver 90 and bronze 50, "
+                      f"more on harder difficulty. Beating your best time pays {NEW_BEST_CASH} more. "
+                      "Nitrous and turbo help a lot.")]
+        for i, st in enumerate(STAGES):
+            if i not in p["passed"]:
+                items.append(Item(f"Stage {i + 1}, {st['name']}. Locked: pass this stage first.",
+                                  enter=lambda: self.say("Pass this stage first, then you can race it against the clock.")))
+                continue
+            gold, silver, bronze = self.medal_times(i)
+            rec = p["trials"].get(self.trial_key(i))
+            if rec:
+                medal = "no medal" if rec["medal"] == "none" else rec["medal"]
+                best = f" Your best is {rec['best']:.1f} seconds, {medal}."
+            else:
+                best = " Not raced yet."
+            items.append(Item(f"Stage {i + 1}, {st['name']}.{best} Gold {gold:.0f}, silver {silver:.0f}, "
+                              f"bronze {bronze:.0f} seconds.", enter=lambda i=i: self.setup_stage(i, trial=True)))
+        return items
+
     def achievement_items(self):
         have = self.progress["achievements"]
         items = [Item(f"{len(have)} of {len(ACHIEVEMENTS)} achievements unlocked. Each one gives {ACHIEVEMENT_CASH} cash.")]
@@ -1793,6 +2243,7 @@ class Game:
 
     def to_menu(self, intro):
         self.audio.silence()
+        self.trial = False
         self.state = "menu"
         self.title = APP
         self.menus = self.menus[:1]
@@ -1879,10 +2330,23 @@ class Game:
             "tuned_up": any(any(v.values()) for v in p["upgrades"].values()),
             "fully_loaded": any(all(v.get(k, 0) >= MAX_LEVEL for k, _, _ in UPGRADES) for v in p["upgrades"].values()),
             "collector": len(p["owned"]) >= len(VEHICLES),
-            "night_owl": len(STAGES) - 1 in p["passed"],
+            "night_owl": 4 in p["passed"],
             "champion": all(i in p["passed"] for i in range(len(STAGES))),
             "big_saver": p["cash"] >= 1000,
             "puppy_protector": p["puppies"] >= 10,
+            "sharpshooter": p["targets"] >= 10,
+            "bomb_squad": p["bombs_shot"] >= 10,
+            "bomb_dodger": fin and st is not None and st.get("bombs", 0) > 0 and r.get("bombs") == 0,
+            "nitro_rush": p["nitros"] >= 10,
+            "speed_demon": p["top_kmh"] >= 200,
+            "on_the_clock": any(v.get("medal", "none") != "none" for v in p["trials"].values()),
+            "gold_rush": any(v.get("medal") == "gold" for v in p["trials"].values()),
+            "medal_case": len({k.split(":")[-1] for k, v in p["trials"].items() if v.get("medal", "none") != "none"}) >= 5,
+            "range_rookie": p["range_best"] >= 10,
+            "range_master": p["range_best"] >= 25,
+            "mountain_goat": 7 in p["passed"],
+            "road_warrior": p["distance"] >= 100000,
+            "high_roller": p["cash"] >= 5000,
         }
         new = []
         for aid, name, _ in ACHIEVEMENTS:
@@ -1956,7 +2420,7 @@ class Game:
             a.edge_beep(close, pan)
             self.next_beep = self.now + (0.45 - 0.37 * close)
         a.offroad.rate = 150 + speed * 40
-        a.offroad.gain.target = 0.9 * max(moving, 0.3) if off else 0
+        a.offroad.gain.target = 0.6 * max(moving, 0.3) if off else 0
 
     # --- stage setup
     def build_road(self, st):
@@ -1981,20 +2445,23 @@ class Game:
     def build_objects(self, st):
         n_power = DIFFICULTY[self.settings["difficulty"]]["powerups"]
         types = ["coin"] * st["coins"] + ["cone"] * st["cones"] + ["power"] * n_power + \
-            ["puppy"] * PUPPIES[STAGES.index(st)]
+            ["puppy"] * PUPPIES[STAGES.index(st)] + ["bomb"] * st.get("bombs", 0) + ["target"] * st.get("targets", 0)
         random.shuffle(types)
         spacing = (st["len"] - 220) / max(1, len(types))
+        lanes = {"target": (-0.6, -0.3, 0.0, 0.3, 0.6)}
         return [dict(type=ty, z=160 + i * spacing + random.uniform(0, spacing * 0.4),
-                     x=random.choice((-0.4, 0.0, 0.4)), done=False, next=0.0,
+                     x=random.choice(lanes.get(ty, (-0.4, 0.0, 0.4))), done=False, next=0.0, tock=False,
                      kind=random.choice(list(POWERUPS)), side=random.choice((-1, 1)), state="waiting",
                      dir=1, wait=0.0, colour=random.choice(PUPPY_COLOURS))
                 for i, ty in enumerate(types)]
 
-    def setup_stage(self, i):
+    def setup_stage(self, i, trial=False):
         self.preview = None
+        self.trial = trial
         self.audio.silence()
         self.view.pops = []
         self.view.puffs = []
+        self.view.booms = []
         self.stage_i = i
         self.stage = st = STAGES[i]
         self.diff = DIFFICULTY[self.settings["difficulty"]]
@@ -2004,15 +2471,28 @@ class Game:
         self.car = dict(x=0.0, z=0.0, speed=0.0)
         self.road = self.build_road(st)
         self.objects = self.build_objects(st)
-        self.time_limit = st["time"] * self.diff["time"] if st["time"] else 0
+        self.time_limit = st["time"] * self.diff["time"] if st["time"] and not trial else 0
+        bottles = self.levels()["nitrous"]
         self.g = dict(time=0.0, coins=0, cones=0, crashes=0, off_time=0.0, was_off=False, next_guide=0.0,
                       half=False, near=False, s30=False, s10=False, gear=0, shift_until=0.0,
                       powerups=0, puppies=0, scares=0, magnet=0.0, turbo=0.0, autopilot=0.0, shield=False,
-                      in_car=False, engine_on=False, crank_until=0.0, eng_level=0.0, flare=0.0)
+                      in_car=False, engine_on=False, crank_until=0.0, eng_level=0.0, flare=0.0,
+                      bottles=bottles, nitrous=0.0, nitros=0, targets=0, bombs=0, bombs_shot=0, shots=0,
+                      next_shot=0.0, top_kmh=0.0)
+        nitro = (f" You have {bottles} nitrous {'bottle' if bottles == 1 else 'bottles'}. Press N to fire one."
+                 if bottles else "")
+        if trial:
+            gold, silver, bronze = self.medal_times(i)
+            self.title = f"Time trial: {st['name']}"
+            self.state = "ready"
+            self.say(f"Time trial, stage {i + 1}, {st['name']}. Reach the finish as fast as you can. Gold is "
+                     f"{gold:.0f} seconds, silver {silver:.0f}, bronze {bronze:.0f}.{nitro} You are standing next to "
+                     f"your {v['name']}. Press E to get in.")
+            return
         self.title = f"Stage {i + 1}: {st['name']}"
         self.state = "ready"
         limit = f" You have {round(self.time_limit)} seconds." if self.time_limit else ""
-        self.say(f"Stage {i + 1}, {st['name']}. {st['goal']}{limit} You are standing next to your {v['name']}. "
+        self.say(f"Stage {i + 1}, {st['name']}. {st['goal']}{limit}{nitro} You are standing next to your {v['name']}. "
                  f"Press E to get in.")
 
     def start_countdown(self):
@@ -2031,6 +2511,8 @@ class Game:
         if self.state in ("ready", "countdown"):
             self.tick_vehicle()
             self.engine_sound(dt, 0.0, 0.1)
+        if self.state == "range":
+            self.update_range(dt)
         if self.state == "countdown":
             self.cd_t += dt
             if self.cd_beeps < 3 and self.cd_t > 0.6 + self.cd_beeps * 0.8:
@@ -2184,11 +2666,18 @@ class Game:
                 if g[kind] <= 0:
                     a.power_end()
                     self.say(f"{POWERUPS[kind][0]} is over.")
-        limit = top * (1.35 if g["turbo"] > 0 else 1.0)
+        if g["nitrous"] > 0:
+            g["nitrous"] -= dt
+            if g["nitrous"] <= 0:
+                a.power_end()
+                left = g["bottles"]
+                self.say("Nitrous is over." + (f" {left} {'bottle' if left == 1 else 'bottles'} left." if left else ""))
+        nos = g["nitrous"] > 0
+        limit = top * (1.35 if g["turbo"] > 0 else 1.0) * (1.6 if nos else 1.0)
 
         # speed and throttle
         self.tick_vehicle()
-        accel = 5 * cs["accel"] * (2 if g["turbo"] > 0 else 1)
+        accel = 5 * cs["accel"] * (2 if g["turbo"] > 0 else 1) * (3 if nos else 1)
         can_go = g["in_car"] and g["engine_on"]
         if not can_go or (opt["speed"] == "auto" and keys["down"]):
             braking = keys["down"] and g["in_car"]
@@ -2207,7 +2696,7 @@ class Game:
             else:
                 car["speed"] -= 1 * dt
                 throttle = 0.15
-            car["speed"] = clamp(car["speed"], 0, max(limit, min(car["speed"], top * 1.35)))
+            car["speed"] = clamp(car["speed"], 0, max(limit, min(car["speed"], top * 1.35 * (1.6 if nos else 1))))
             if car["speed"] > limit:
                 car["speed"] = max(limit, car["speed"] - 3 * dt)
         ax = abs(car["x"])
@@ -2250,6 +2739,8 @@ class Game:
         a.tires.gain.target = (0.04 + 0.14 * sf) * min(1, car["speed"] / 2)
         a.wind.gain.target = 0.12 * (car["speed"] / 30) ** 2
         a.turbo.gain.target = 0.12 if g["turbo"] > 0 else 0
+        a.nitro.gain.target = 0.2 if nos else 0
+        g["top_kmh"] = max(g["top_kmh"], car["speed"] * 3.6)
 
         # edge of the road
         close = 1.0 if off else clamp((ax - 0.45) / 0.55, 0, 1)
@@ -2278,22 +2769,42 @@ class Game:
             if ob["type"] == "puppy":
                 self.update_puppy(ob, dist, dt, width)
                 continue
+            if ob["type"] == "target":   # targets stand beside and above the road: you can only shoot them
+                if dist < -3:
+                    ob["done"] = True
+                elif dist < 90 and now > ob["next"]:
+                    vol = (1 - max(0, dist) / 90) ** 1.5
+                    a.target_ahead(0.05 + vol * 0.3, clamp((ob["x"] - car["x"]) * 1.4, -1, 1), self.lined_up(ob))
+                    ob["next"] = now + 0.3 + 0.4 * max(0, dist) / 90
+                continue
             if dist < 0:
                 ob["done"] = True
                 reach = 1.2 if (ob["type"] == "coin" and g["magnet"] > 0) else width
                 if abs(car["x"] - ob["x"]) < reach:
-                    self.touch(ob)
+                    if ob["type"] == "bomb":
+                        self.bomb_hit(ob)
+                        if self.state != "driving":
+                            return
+                    else:
+                        self.touch(ob)
                 continue
             if dist < 90 and now > ob["next"]:
                 vol = (1 - dist / 90) ** 1.5
                 opan = clamp((ob["x"] - car["x"]) * 1.4, -1, 1)
+                gap = 0.22 + 0.5 * dist / 90
                 if ob["type"] == "coin":
                     a.coin_ahead(0.05 + vol * 0.35, opan)
                 elif ob["type"] == "cone":
                     a.cone_ahead(0.05 + vol * 0.35, opan)
+                elif ob["type"] == "bomb":
+                    ob["tock"] = not ob["tock"]
+                    a.bomb_tick(0.05 + vol * 0.35, opan, ob["tock"])
+                    if dist < 30:
+                        a.bomb_beep(0.04 + vol * 0.12, opan)
+                    gap = 0.1 + 0.45 * dist / 90
                 else:
                     a.power_ahead(0.04 + vol * 0.25, opan)
-                ob["next"] = now + 0.22 + 0.5 * dist / 90
+                ob["next"] = now + gap
 
         # distance and time
         left = st["len"] - car["z"]
@@ -2407,15 +2918,96 @@ class Game:
             g["powerups"] += 1
             if kind == "shield":
                 g["shield"] = True
+            elif kind == "nitrous":
+                g["bottles"] = min(NITROUS_MAX, g["bottles"] + 1)
+                desc = f"You have {g['bottles']}. Press N to fire it."
             else:
                 g[kind] = secs
             a.power_get(kind)
             self.view.pop(name + "!", CYAN)
             self.say(f"{name}! {desc}")
 
-    def crash(self):
-        g = self.g
+    # --- shooting, bombs and nitrous
+    def aim_width(self):
+        return 0.15 + 0.5 * self.diff["width"]
+
+    def lined_up(self, ob):
+        return abs(ob["x"] - self.car["x"]) < self.aim_width()
+
+    def fire(self):
+        g, a, car = self.g, self.audio, self.car
+        if not g["in_car"]:
+            self.say("Get in first. Press E.")
+            return
+        if self.now < g["next_shot"]:
+            return
+        g["next_shot"] = self.now + SHOT_GAP
+        g["shots"] += 1
+        a.shoot()
+        best, best_d = None, SHOT_RANGE
+        for ob in self.objects:
+            if ob["done"] or ob["type"] not in ("target", "bomb"):
+                continue
+            d = ob["z"] - car["z"]
+            if 0 < d < best_d and self.lined_up(ob):
+                best, best_d = ob, d
+        if best is None:
+            a.miss(random.choice((-0.6, 0.6)))
+            return
+        best["done"] = True
+        pan = clamp((best["x"] - car["x"]) * 1.4, -1, 1)
+        if best["type"] == "target":
+            g["targets"] += 1
+            a.target_hit(pan)
+            self.view.pop(f"+{TARGET_CASH}", YELLOW)
+            need = self.stage.get("need_targets", 0)
+            self.say(f"Hit! {g['targets']}" + (f" of {need}." if need and not self.trial else "."))
+        else:
+            g["bombs_shot"] += 1
+            a.explosion(0.35 + 0.4 * (1 - best_d / SHOT_RANGE), pan, 0.05)
+            self.view.booms.append([best["z"], best["x"], 0.6])
+            self.view.pop(f"+{BOMB_CASH}", ORANGE)
+            self.say(f"Bomb destroyed! Plus {BOMB_CASH} cash.")
+
+    def fire_nitrous(self):
+        g, a = self.g, self.audio
+        if self.state != "driving":
+            self.say("Nitrous works once the race has started.")
+            return
+        if not g["in_car"] or not g["engine_on"]:
+            self.say("Start the engine first. Press I.")
+            return
+        if g["nitrous"] > 0:
+            return
+        if g["bottles"] <= 0:
+            a.denied()
+            self.say("No nitrous bottles. Grab a nitrous power up, or buy the Nitrous tank upgrade.")
+            return
+        g["bottles"] -= 1
+        g["nitros"] += 1
+        g["nitrous"] = NITROUS_SECS
+        a.nitro_fire()
+        self.view.pop("NITROUS!", CYAN)
+        self.say("Nitrous!")
+
+    def bomb_hit(self, ob):
+        g, a = self.g, self.audio
+        pan = clamp((ob["x"] - self.car["x"]) * 1.4, -1, 1)
+        self.view.booms.append([ob["z"], ob["x"], 0.6])
         if g["shield"]:
+            g["shield"] = False
+            a.shield_used(pan)
+            a.explosion(0.5, pan)
+            self.view.pop("Shield!", CYAN)
+            self.say("Boom! Your shield blocked the blast!")
+            return
+        g["bombs"] += 1
+        a.explosion(0.8, pan)
+        self.crash(bomb=True)
+
+    def crash(self, bomb=False):
+        g = self.g
+        if g["shield"] and not bomb:
             g["shield"] = False
             self.audio.shield_used(0)
             self.car["x"] = math.copysign(0.9, self.car["x"])
@@ -2435,12 +3027,27 @@ class Game:
             self.end_stage(False, f"You crashed {limit} times.")
             return
         left = limit - g["crashes"]
-        self.say(f"Crash! You went into the ditch. Back in the middle of the road. "
-                 f"{left} {'crash' if left == 1 else 'crashes'} left.")
+        what = "Boom! You hit a bomb." if bomb else "Crash! You went into the ditch."
+        self.say(f"{what} Back in the middle of the road. {left} {'crash' if left == 1 else 'crashes'} left.")
+
+    def bank(self):
+        """Add this run's coins, hits and distance to the totals."""
+        g, p = self.g, self.progress
+        p["total_coins"] += g["coins"]
+        p["powerups"] += g["powerups"]
+        p["puppies"] += g["puppies"]
+        p["targets"] += g["targets"]
+        p["bombs_shot"] += g["bombs_shot"]
+        p["nitros"] += g["nitros"]
+        p["top_kmh"] = max(p["top_kmh"], int(g["top_kmh"]))
+        p["distance"] = float(p["distance"]) + min(self.car["z"], self.stage["len"])
 
     def end_stage(self, finished, reason=""):
         self.state = "result"
         self.audio.silence()
+        if self.trial:
+            self.end_trial(finished, reason)
+            return
         st, g, p = self.stage, self.g, self.progress
         problems = []
         if finished:
@@ -2448,7 +3055,10 @@ class Game:
                 problems.append(f"You needed {st['need']} coins but got {g['coins']}.")
             if g["cones"] > st["max_cones"]:
                 problems.append(f"You hit {g['cones']} cones, the limit was {st['max_cones']}.")
+            if g["targets"] < st.get("need_targets", 0):
+                problems.append(f"You needed to hit {st['need_targets']} targets but hit {g['targets']}.")
         self.result_ok = ok = finished and not problems
+        self.result_title = "Stage complete!" if ok else "Stage not passed"
 
         # cash: coins always count, prizes only for passing
         coin_cash = g["coins"] * COIN_CASH
@@ -2464,13 +3074,12 @@ class Game:
                 self.settings["stage"] = self.stage_i + 1
                 _save(config_path(), self.settings)
         puppy_cash = g["puppies"] * PUPPY_CASH
-        earned = coin_cash + prize + bonus + puppy_cash
+        hit_cash = g["targets"] * TARGET_CASH + g["bombs_shot"] * BOMB_CASH
+        earned = coin_cash + prize + bonus + puppy_cash + hit_cash
         p["cash"] += earned
-        p["total_coins"] += g["coins"]
-        p["powerups"] += g["powerups"]
-        p["puppies"] += g["puppies"]
+        self.bank()
         news = self.check_achievements(dict(ok=ok, stage=st, coins=g["coins"], cones=g["cones"],
-                                            crashes=g["crashes"], off_time=g["off_time"]))
+                                            crashes=g["crashes"], off_time=g["off_time"], bombs=g["bombs"]))
         self.save()
 
         parts = []
@@ -2478,12 +3087,18 @@ class Game:
             parts.append(f"{prize} for {'passing for the first time' if first else 'passing'}")
         if puppy_cash:
             parts.append(f"{puppy_cash} for puppies")
+        if hit_cash:
+            parts.append(f"{hit_cash} for shooting")
         if coin_cash:
             parts.append(f"{coin_cash} for coins")
         if bonus:
             parts.append(f"{bonus} for clean driving")
         money = f"You earned {earned} cash" + (f": {', '.join(parts)}." if parts else ".") + f" You have {p['cash']} cash."
         stats = (f"Time {round(g['time'])} seconds. Coins {g['coins']}. Cones hit {g['cones']}. Crashes {g['crashes']}.")
+        if st.get("targets"):
+            stats += f" Targets hit {g['targets']}."
+        if st.get("bombs"):
+            stats += f" Bombs shot {g['bombs_shot']}, bombs hit {g['bombs']}."
         if ok:
             self.audio.finish()
             last = self.stage_i == len(STAGES) - 1
@@ -2496,6 +3111,181 @@ class Game:
                    "Press Enter or R to try again, or Escape for the menu."]
         self.say(" ".join(m for m in msg if m))
 
+    def end_trial(self, finished, reason):
+        st, g, p = self.stage, self.g, self.progress
+        t = g["time"]
+        medal, medal_cash, best_cash, new_best = None, 0, 0, False
+        times = self.medal_times(self.stage_i)
+        if finished:
+            for (mid, name, _, cash), limit in zip(MEDALS, times):
+                if t <= limit:
+                    medal = (mid, name)
+                    medal_cash = round(cash * self.diff["cash"])
+                    break
+            key = self.trial_key(self.stage_i)
+            rec = p["trials"].get(key)
+            new_best = rec is None or t < rec["best"]
+            if rec is not None and new_best:
+                best_cash = NEW_BEST_CASH
+            if new_best:
+                p["trials"][key] = dict(best=round(t, 2), medal=medal[0] if medal else "none")
+        self.result_ok = finished
+        coin_cash = g["coins"] * COIN_CASH
+        hit_cash = g["targets"] * TARGET_CASH + g["bombs_shot"] * BOMB_CASH
+        puppy_cash = g["puppies"] * PUPPY_CASH
+        earned = coin_cash + hit_cash + puppy_cash + medal_cash + best_cash
+        p["cash"] += earned
+        self.bank()
+        news = self.check_achievements(dict(ok=finished, stage=st, coins=g["coins"], cones=g["cones"],
+                                            crashes=g["crashes"], off_time=g["off_time"], bombs=g["bombs"]))
+        self.save()
+        parts = [f"{v} for {w}" for v, w in ((medal_cash, "the medal"), (best_cash, "your new best time"),
+                                             (coin_cash, "coins"), (hit_cash, "shooting"), (puppy_cash, "puppies")) if v]
+        money = f"You earned {earned} cash" + (f": {', '.join(parts)}." if parts else ".") + f" You have {p['cash']} cash."
+        if finished:
+            self.audio.finish()
+            self.result_title = f"{medal[1]} medal!" if medal else "Finished"
+            head = f"Time trial finished in {t:.1f} seconds."
+            if medal:
+                got = f"{medal[1]} medal!"
+            else:
+                got = f"No medal this time. Bronze needs {times[2]:.0f} seconds."
+            best = " New best time!" if new_best else ""
+            msg = [head, got + best, money, news, "Press Enter or R to race again, or Escape for the menu."]
+        else:
+            self.audio.fail()
+            self.result_title = "Not finished"
+            msg = ["Time trial not finished.", reason, money, news, "Press Enter or R to try again, or Escape for the menu."]
+        self.say(" ".join(m for m in msg if m))
+
+    # --- the shooting range
+    def setup_range(self):
+        self.preview = None
+        self.audio.silence()
+        self.view.pops = []
+        self.view.booms = []
+        self.diff = DIFFICULTY[self.settings["difficulty"]]
+        self.state = "range"
+        self.title = "Shooting range"
+        self.rng = dict(time=0.0, aim=0.0, score=0, hits=0, shots=0, bombs=0, targets=[], next_spawn=1.0,
+                        next_shot=0.0, started=False, done=False, s10=False)
+        self.say(f"Shooting range. You have {RANGE_SECS} seconds. Left and Right arrows turn your aim. Targets hum "
+                 "from where they stand, and the hum goes higher when you are lined up. Press F, Space or Enter "
+                 "to shoot. Do not shoot the ticking bombs, they take away 2 points. Press Enter to begin.")
+
+    def range_tol(self):
+        return 0.07 + 0.2 * self.diff["width"]
+
+    def range_locked(self, bombs=False):
+        r = self.rng
+        return any(abs(t["x"] - r["aim"]) < self.range_tol() and t["bomb"] == bombs for t in r["targets"])
+
+    def update_range(self, dt, keys=None):
+        r, a = self.rng, self.audio
+        if not r["started"] or r["done"]:
+            return
+        keys = keys if keys is not None else self.held()
+        r["time"] += dt
+        turn = (1 if keys["right"] else 0) - (1 if keys["left"] else 0)
+        r["aim"] = clamp(r["aim"] + turn * dt * 1.1, -1, 1)
+        if not r["s10"] and RANGE_SECS - r["time"] < 10:
+            r["s10"] = True
+            self.say("10 seconds left!")
+        if r["time"] >= RANGE_SECS:
+            self.end_range()
+            return
+        # targets come and go
+        alive = []
+        for t in r["targets"]:
+            t["life"] -= dt
+            t["x"] += t["vx"] * dt
+            if abs(t["x"]) > 0.95:
+                t["vx"] = -t["vx"]
+                t["x"] = clamp(t["x"], -0.95, 0.95)
+            if t["life"] <= 0:
+                if not t["bomb"]:
+                    a.sweep(600, 300, 0.15, 0.06, clamp((t["x"] - r["aim"]) * 1.6, -1, 1))
+                continue
+            if self.now > t["next"]:
+                pan = clamp((t["x"] - r["aim"]) * 1.6, -1, 1)
+                if t["bomb"]:
+                    t["tock"] = not t["tock"]
+                    a.bomb_tick(0.3, pan, t["tock"])
+                    t["next"] = self.now + 0.22
+                else:
+                    a.target_ahead(0.35, pan, abs(t["x"] - r["aim"]) < self.range_tol())
+                    t["next"] = self.now + 0.3
+            alive.append(t)
+        r["targets"] = alive
+        if not any(not t["bomb"] for t in alive) and r["time"] >= r["next_spawn"]:
+            sc = r["score"]
+            x = random.uniform(-0.9, 0.9)
+            while abs(x - r["aim"]) < 0.35:
+                x = random.uniform(-0.9, 0.9)
+            vx = random.choice((-1, 1)) * random.uniform(0.12, 0.3) if sc >= 12 else 0.0
+            r["targets"].append(dict(x=x, vx=vx, life=max(1.8, 4.0 - 0.09 * sc), bomb=False, next=0.0, tock=False))
+            if sc >= 6 and random.random() < 0.35 and not any(t["bomb"] for t in alive):
+                bx = clamp(x + random.choice((-1, 1)) * random.uniform(0.3, 0.6), -0.9, 0.9)
+                r["targets"].append(dict(x=bx, vx=0.0, life=3.0, bomb=True, next=0.1, tock=False))
+            r["next_spawn"] = r["time"] + random.uniform(0.4, 1.0)
+
+    def range_fire(self):
+        r, a = self.rng, self.audio
+        if r["done"]:
+            self.setup_range()
+            return
+        if not r["started"]:
+            r["started"] = True
+            a.count(True)
+            self.say("Go!")
+            return
+        if self.now < r["next_shot"]:
+            return
+        r["next_shot"] = self.now + 0.25
+        r["shots"] += 1
+        a.shoot()
+        tol = self.range_tol()
+        hit = None
+        for t in r["targets"]:
+            if abs(t["x"] - r["aim"]) < tol and (hit is None or (hit["bomb"] and not t["bomb"])):
+                hit = t
+        if hit is None:
+            a.miss(random.choice((-0.6, 0.6)))
+            return
+        r["targets"].remove(hit)
+        if hit["bomb"]:
+            r["bombs"] += 1
+            r["score"] = max(0, r["score"] - 2)
+            a.explosion(0.6, 0.0)
+            self.view.pop("-2", ORANGE)
+            self.say(f"Bomb! Minus 2. Score {r['score']}.")
+        else:
+            r["hits"] += 1
+            r["score"] += 1
+            a.target_hit(0.0)
+            self.view.pop("+1", YELLOW)
+            self.say(str(r["score"]))
+            r["next_spawn"] = r["time"] + random.uniform(0.3, 0.8)
+
+    def end_range(self):
+        r, p = self.rng, self.progress
+        r["done"] = True
+        r["targets"] = []
+        cash = round(r["score"] * RANGE_HIT_CASH * self.diff["cash"])
+        p["cash"] += cash
+        best = r["score"] > p["range_best"]
+        if best:
+            p["range_best"] = r["score"]
+        news = self.check_achievements()
+        self.save()
+        self.audio.finish()
+        acc = f" You hit {r['hits']} of {r['shots']} shots." if r["shots"] else ""
+        bombs = f" You shot {r['bombs']} {'bomb' if r['bombs'] == 1 else 'bombs'}." if r["bombs"] else ""
+        self.say(" ".join(m for m in [f"Time is up! Your score is {r['score']}.{acc}{bombs}",
+                                      "New best score!" if best else f"Your best is {p['range_best']}.",
+                                      f"You earned {cash} cash. You have {p['cash']} cash.", news,
+                                      "Press Enter or R to play again, or Escape for the menu."] if m))
+
     def status(self):
         st, g, car = self.stage, self.g, self.car
         s = (f"Speed {round(car['speed'] * 3.6)}. {max(0, round(st['len'] - car['z']))} meters to go. "
@@ -2506,13 +3296,22 @@ class Game:
             s += f" Cones hit {g['cones']} of {st['max_cones']} allowed."
         if g["puppies"]:
             s += f" Puppies safe {g['puppies']}."
+        if st.get("targets"):
+            need = st.get("need_targets", 0)
+            s += f" Targets hit {g['targets']}" + (f" of {need} needed." if need and not self.trial else ".")
+        if st.get("bombs"):
+            s += f" Bombs hit {g['bombs']}."
+        if self.trial:
+            s += f" Time {g['time']:.1f} seconds."
+        if g["bottles"]:
+            s += f" Nitrous bottles {g['bottles']}."
         if self.time_limit:
             s += f" {max(0, round(self.time_limit - g['time']))} seconds left."
         if not g["in_car"]:
             s += " You are outside your vehicle. Press E to get in."
         elif not g["engine_on"]:
             s += " The engine is off. Press I to start it."
-        active = [POWERUPS[k][0] for k in ("magnet", "turbo", "autopilot") if g[k] > 0]
+        active = [POWERUPS[k][0] for k in ("magnet", "turbo", "autopilot", "nitrous") if g[k] > 0]
         if g["shield"]:
             active.append("Shield")
         if active:
@@ -2539,6 +3338,9 @@ class Game:
         if self.state == "menu":
             self.menu_key(k)
             return
+        if self.state == "range":
+            self.range_key(k)
+            return
         s = self.state
         if k == pygame.K_ESCAPE:
             self.to_menu("Main menu.")
@@ -2562,15 +3364,35 @@ class Game:
                 self.start_countdown()
         elif s == "result":
             if k in (pygame.K_RETURN, pygame.K_KP_ENTER):
-                nxt = self.stage_i + 1 if self.result_ok and self.stage_i < len(STAGES) - 1 else self.stage_i
-                self.setup_stage(nxt)
+                nxt = self.stage_i + 1 if (self.result_ok and not self.trial and self.stage_i < len(STAGES) - 1) \
+                    else self.stage_i
+                self.setup_stage(nxt, self.trial)
             elif k == pygame.K_r:
-                self.setup_stage(self.stage_i)
+                self.setup_stage(self.stage_i, self.trial)
         elif s in ("driving", "paused"):
-            if k == pygame.K_s:
+            if s == "driving" and k == pygame.K_f:
+                self.fire()
+            elif s == "driving" and k == pygame.K_n:
+                self.fire_nitrous()
+            elif k == pygame.K_s:
                 self.status()
             elif k in (pygame.K_p, pygame.K_SPACE):
                 self.pause(s == "driving")
+
+    def range_key(self, k):
+        r = self.rng
+        if k == pygame.K_ESCAPE:
+            self.to_menu("Main menu.")
+        elif k in (pygame.K_f, pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER):
+            self.range_fire()
+        elif k == pygame.K_r and r["done"]:
+            self.setup_range()
+        elif k == pygame.K_s:
+            left = max(0, math.ceil(RANGE_SECS - r["time"]))
+            self.say(f"Score {r['score']}. {left} seconds left. Your best is {self.progress['range_best']}.")
+        elif k == pygame.K_h:
+            self.say("Left and Right arrows turn your aim. F, Space or Enter shoots. S tells your score. "
+                     "Escape goes back to the menu.")
 
     def menu_key(self, k):
         m = self.menus[-1]

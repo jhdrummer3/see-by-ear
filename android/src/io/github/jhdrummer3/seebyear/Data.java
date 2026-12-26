@@ -5,31 +5,43 @@ final class Data {
     private Data() {}
 
     static final class Stage {
-        final String name, goal;
-        final int len, kmh, coins, cones, need, maxCones, time, prize;
+        final String name, goal, theme;
+        final int len, kmh, coins, cones, need, maxCones, time, prize, bombs, targets, needTargets;
         final double curves;
+        final boolean night;
         Stage(String name, int len, int kmh, double curves, int coins, int cones, int need, int maxCones,
-              int time, int prize, String goal) {
+              int time, int prize, String theme, boolean night, int bombs, int targets, int needTargets, String goal) {
             this.name = name; this.len = len; this.kmh = kmh; this.curves = curves; this.coins = coins;
             this.cones = cones; this.need = need; this.maxCones = maxCones; this.time = time;
-            this.prize = prize; this.goal = goal;
+            this.prize = prize; this.theme = theme; this.night = night; this.bombs = bombs; this.targets = targets;
+            this.needTargets = needTargets; this.goal = goal;
         }
     }
 
+    // Bombs tick on the road; targets hum and can be shot.
     static final Stage[] STAGES = {
-        new Stage("First drive", 600, 50, 0, 4, 0, 0, 99, 0, 40,
+        new Stage("First drive", 600, 50, 0, 4, 0, 0, 99, 0, 40, "meadow", false, 0, 0, 0,
             "A straight road. Stay between the edges and reach the finish. Grab coins if you can."),
-        new Stage("Country curves", 1200, 70, 0.5, 5, 0, 0, 99, 0, 60,
+        new Stage("Country curves", 1200, 70, 0.5, 5, 0, 0, 99, 0, 60, "forest", false, 0, 0, 0,
             "The road bends left and right. A curve pushes you to the outside, so steer into the curve. Reach the finish."),
-        new Stage("Coin hunt", 1500, 70, 0.5, 10, 0, 5, 99, 0, 80,
+        new Stage("Coin hunt", 1500, 70, 0.5, 10, 0, 5, 99, 0, 80, "farm", false, 0, 0, 0,
             "Coins chime ahead of you. Steer toward the chime to grab them. Collect at least 5 coins."),
-        new Stage("Cone alley", 1600, 80, 0.6, 8, 10, 3, 2, 0, 100,
+        new Stage("Cone alley", 1600, 80, 0.6, 8, 10, 3, 2, 0, 100, "works", false, 0, 0, 0,
             "Traffic cones make a hollow knock. Steer away from them. Collect 3 coins and hit no more than 2 cones."),
-        new Stage("Night run", 2200, 110, 0.9, 12, 14, 5, 3, 95, 150,
+        new Stage("Night run", 2200, 110, 0.9, 12, 14, 5, 3, 95, 150, "city", true, 0, 0, 0,
             "Fast and twisty. Reach the finish before time runs out, collect 5 coins, and hit no more than 3 cones."),
+        new Stage("Desert highway", 2000, 100, 0.5, 10, 0, 4, 99, 0, 170, "desert", false, 6, 0, 0,
+            "Bombs tick on the road, faster as you get close. Steer away from the ticking, or press Fire to shoot a bomb for cash. Collect 4 coins."),
+        new Stage("Target practice", 1800, 80, 0.4, 6, 0, 0, 99, 0, 180, "farm", false, 0, 10, 5,
+            "Targets hum ahead of you. Steer until the hum is straight ahead, then press Fire to shoot. Hit at least 5 targets."),
+        new Stage("Mountain pass", 2400, 95, 1.1, 12, 8, 6, 3, 0, 200, "mountain", false, 0, 0, 0,
+            "Sharp curves up and over the mountain. Collect 6 coins and hit no more than 3 cones."),
+        new Stage("Bomb alley", 2400, 105, 0.8, 10, 8, 4, 3, 0, 230, "works", false, 10, 4, 0,
+            "Bombs, cones and targets. Shoot or dodge the bombs, collect 4 coins and hit no more than 3 cones."),
+        new Stage("Grand finale", 3000, 120, 1.0, 15, 12, 6, 4, 125, 300, "city", true, 10, 8, 3,
+            "Everything at once, at night, against the clock. Collect 6 coins, hit 3 targets, and hit no more than 4 cones before time runs out."),
     };
-    static final int[] PUPPIES = {1, 2, 2, 2, 3};
-    static final String[] THEME = {"meadow", "forest", "farm", "works", "city"};
+    static final int[] PUPPIES = {1, 2, 2, 2, 3, 2, 2, 3, 2, 3};
 
     static final class Difficulty {
         final String id, label;
@@ -53,32 +65,40 @@ final class Data {
         final int price;
         final boolean electric;
         final int cyl, idle, redline, gears;
-        final double uneven, top, accel, steer, grip, tough;
+        final double uneven, top, accel, steer, grip, tough, res;
         Vehicle(String id, String name, int price, String desc, boolean electric, int cyl, double uneven, int idle,
-                int redline, int gears, double top, double accel, double steer, double grip, double tough) {
+                int redline, int gears, double res, double top, double accel, double steer, double grip, double tough) {
             this.id = id; this.name = name; this.price = price; this.desc = desc; this.electric = electric;
             this.cyl = cyl; this.uneven = uneven; this.idle = idle; this.redline = redline; this.gears = gears;
-            this.top = top; this.accel = accel; this.steer = steer; this.grip = grip; this.tough = tough;
+            this.res = res; this.top = top; this.accel = accel; this.steer = steer; this.grip = grip; this.tough = tough;
         }
     }
 
     // Engine patterns follow real engines: a four-stroke engine fires each cylinder once
-    // every two turns. "uneven" is how lumpy the firing is.
+    // every two turns. "uneven" is how lumpy the firing is. "res" is the pitch the exhaust rings at.
     static final Vehicle[] VEHICLES = {
         new Vehicle("hatch", "Little Hatchback", 0, "A friendly little 4 cylinder car. Easy to drive.",
-            false, 4, 0.08, 850, 6500, 5, 1.0, 1.0, 1.0, 1.0, 1.0),
+            false, 4, 0.08, 850, 6500, 5, 170, 1.0, 1.0, 1.0, 1.0, 1.0),
         new Vehicle("pickup", "Pickup Truck", 250,
             "A big V8 that burbles and rumbles. Tough, so cones and gravel slow it down less.",
-            false, 8, 0.45, 650, 5500, 4, 1.0, 0.9, 0.95, 1.1, 1.6),
+            false, 8, 0.45, 650, 5500, 4, 110, 1.0, 0.9, 0.95, 1.1, 1.6),
         new Vehicle("electric", "Electric Car", 400,
             "A quiet electric motor whine and very quick speed up. Steers smoothly.",
-            true, 0, 0, 0, 0, 1, 1.05, 2.0, 1.15, 1.1, 1.0),
+            true, 0, 0, 0, 0, 1, 0, 1.05, 2.0, 1.15, 1.1, 1.0),
         new Vehicle("sports", "Sports Car", 700, "A high revving 6 cylinder with 6 gears. Fast, with sharp steering.",
-            false, 6, 0.12, 950, 8000, 6, 1.15, 1.4, 1.2, 1.2, 1.0),
+            false, 6, 0.12, 950, 8000, 6, 270, 1.15, 1.4, 1.2, 1.2, 1.0),
         new Vehicle("motorcycle", "Motorcycle", 900, "A V twin motorcycle that goes potato potato. The best steering of all.",
-            false, 2, 1.0, 1000, 9000, 5, 1.15, 1.6, 1.4, 1.0, 0.8),
-        new Vehicle("racecar", "Race Car", 1500, "A screaming race engine that revs to 12000. The fastest vehicle in the game.",
-            false, 8, 0.04, 1500, 12000, 6, 1.3, 1.8, 1.3, 1.4, 1.0),
+            false, 2, 1.0, 1000, 9000, 5, 140, 1.15, 1.6, 1.4, 1.0, 0.8),
+        new Vehicle("racecar", "Race Car", 1500, "A screaming race engine that revs to 12000. Very fast, with super grip.",
+            false, 8, 0.04, 1500, 12000, 6, 420, 1.3, 1.8, 1.3, 1.4, 1.0),
+        new Vehicle("muscle", "Muscle Car", 1100, "A loud V8 with a lumpy idle that shakes the windows. Big power, heavy steering.",
+            false, 8, 0.7, 700, 6500, 4, 95, 1.2, 1.5, 1.0, 1.0, 1.2),
+        new Vehicle("rally", "Rally Car", 1300, "A tough turbo 4 cylinder rally car. Amazing grip in curves and off the road.",
+            false, 4, 0.12, 1000, 8500, 6, 230, 1.15, 1.6, 1.35, 1.6, 1.3),
+        new Vehicle("monster", "Monster Truck", 1800, "Giant tires and a huge supercharged V8. Cones and gravel barely slow it down.",
+            false, 8, 0.5, 600, 5000, 3, 80, 1.05, 1.1, 0.9, 1.3, 3.0),
+        new Vehicle("supercar", "Supercar", 3000, "A smooth V12 that howls all the way to 9500. The fastest vehicle in the game.",
+            false, 12, 0.03, 1000, 9500, 7, 330, 1.45, 2.1, 1.35, 1.5, 1.0),
     };
 
     static Vehicle vehicle(String id) {
@@ -91,15 +111,24 @@ final class Data {
         {"steering", "Steering", "Turns faster."},
         {"tires", "Tires", "Curves push you less, and you keep more speed off the road."},
         {"bumper", "Bumper", "Cones and gravel slow you down less."},
+        {"nitrous", "Nitrous tank", "Start each stage with one more nitrous bottle for each level."},
     };
+    static final int N_UPGRADES = 5;
     static final int[] UPGRADE_COST = {80, 160, 300};
     static final int MAX_LEVEL = 3;
 
-    static final String[] POWER_IDS = {"magnet", "shield", "turbo", "autopilot"};
-    static final String[] POWER_NAMES = {"Magnet", "Shield", "Turbo", "Autopilot"};
+    static final String[] POWER_IDS = {"magnet", "shield", "turbo", "autopilot", "nitrous"};
+    static final String[] POWER_NAMES = {"Magnet", "Shield", "Turbo", "Autopilot", "Nitrous"};
     static final String[] POWER_DESC = {"Coins come to you for 10 seconds.", "Your next cone or crash will not count.",
-        "Extra speed for 6 seconds.", "The car steers itself to the middle for 8 seconds."};
-    static final int[] POWER_SECS = {10, 0, 6, 8};
+        "Extra speed for 6 seconds.", "The car steers itself to the middle for 8 seconds.",
+        "A nitrous bottle. Press Nitrous to fire it for a huge burst of speed."};
+    static final int[] POWER_SECS = {10, 0, 6, 8, 0};
+    static final double NITROUS_SECS = 3.0, SHOT_RANGE = 75, SHOT_GAP = 0.35;
+    static final int NITROUS_MAX = 5, TARGET_CASH = 20, BOMB_CASH = 25, NEW_BEST_CASH = 40, RANGE_SECS = 45, RANGE_HIT_CASH = 10;
+    static final String[] MEDAL_IDS = {"gold", "silver", "bronze"};
+    static final String[] MEDAL_NAMES = {"Gold", "Silver", "Bronze"};
+    static final double[] MEDAL_FACTOR = {0.95, 1.05, 1.2};
+    static final int[] MEDAL_CASH = {150, 90, 50};
 
     static final String[][] ACHIEVEMENTS = {
         {"first_finish", "First Finish", "Finish any stage."},
@@ -117,6 +146,19 @@ final class Data {
         {"champion", "Champion", "Pass every stage."},
         {"big_saver", "Big Saver", "Have 1000 cash at once."},
         {"puppy_protector", "Puppy Protector", "Help 10 puppies cross the street safely."},
+        {"sharpshooter", "Sharpshooter", "Shoot 10 targets on the road."},
+        {"bomb_squad", "Bomb Squad", "Shoot 10 bombs."},
+        {"bomb_dodger", "Bomb Dodger", "Pass a stage that has bombs without hitting any."},
+        {"nitro_rush", "Nitro Rush", "Fire nitrous 10 times."},
+        {"speed_demon", "Speed Demon", "Reach 200 kilometers an hour."},
+        {"on_the_clock", "On the Clock", "Win any medal in a time trial."},
+        {"gold_rush", "Gold Rush", "Win a gold medal in a time trial."},
+        {"medal_case", "Medal Case", "Win a medal in 5 different time trials."},
+        {"range_rookie", "Range Rookie", "Score 10 in the shooting range."},
+        {"range_master", "Range Master", "Score 25 in the shooting range."},
+        {"mountain_goat", "Mountain Goat", "Pass the Mountain pass."},
+        {"road_warrior", "Road Warrior", "Drive 100 kilometers in total."},
+        {"high_roller", "High Roller", "Have 5000 cash at once."},
     };
     static final int ACHIEVEMENT_CASH = 50, COIN_CASH = 10, CLEAN_BONUS = 25, PUPPY_CASH = 15;
 
@@ -147,11 +189,16 @@ final class Data {
         "Coins ring like little bells. Steer toward them. Each coin is worth 10 cash.",
         "Traffic cones make a hollow knock. Steer away from them.",
         "Puppies sometimes run out into the street. You hear them bark from their side, and their little paws. Steer around them, or slow down and wait while they cross. Each puppy that crosses safely gives 15 cash.",
-        "Power ups make a bloop bloop sound. Steer into them. You might get a magnet, a shield, turbo or autopilot.",
+        "Power ups make a bloop bloop sound. Steer into them. You might get a magnet, a shield, turbo, autopilot or a nitrous bottle.",
+        "Nitrous: press Nitrous to fire a bottle for 3 seconds of huge speed. You hear it hiss. Buy the Nitrous tank upgrade to start each stage with bottles.",
+        "Bombs tick on the road, faster as you get closer, and beep when they are very close. Hitting a bomb counts as a crash. Steer away, or shoot it.",
+        "Targets hum ahead of you. Steer until the hum is in the middle, then press Fire. When you are lined up the hum goes higher. A target is worth 20 cash and a bomb 25.",
         "Finishing a stage wins cash. Passing a stage for the first time pays double.",
+        "Time trials are on the main menu. Race a stage you have passed against the clock for a gold, silver or bronze medal and extra cash. Beating your best time pays a bonus.",
+        "The shooting range is on the main menu. You stand still for 45 seconds. Tilt the phone to turn your aim. Targets hum from where they are, and the hum goes higher when you are lined up. Press Fire to shoot. Do not shoot the ticking bombs.",
         "Spend cash in the Shop on new vehicles, and in Upgrades to make your vehicle better. Pick which vehicle to drive in the Garage.",
         "Achievements are special goals. Each one gives 50 cash.",
         "Status tells your speed, where you are on the road, and how far to go.",
-        "With a keyboard: arrows steer, E gets in or out, I starts the engine, Enter starts the race, S status, P pause, Control stops speech, Tab repeats, Escape goes back.",
+        "With a keyboard: arrows steer, E gets in or out, I starts the engine, Enter starts the race, F shoots, N fires nitrous, S status, P pause, Control stops speech, Tab repeats, Escape goes back.",
     };
 }

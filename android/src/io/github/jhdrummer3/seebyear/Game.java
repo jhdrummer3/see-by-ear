@@ -18,6 +18,7 @@ final class Game {
         void say(String text);
         void pop(String text, int color);
         void crashFlash();
+        void boom(double z, double x);
         void stateChanged();
     }
 
@@ -35,7 +36,10 @@ final class Game {
     double engineVol, volume, rate;
 
     // progress
-    int cash, totalCoins, powerupsTotal, puppiesTotal;
+    int cash, totalCoins, powerupsTotal, puppiesTotal, targetsTotal, bombsShotTotal, nitrosTotal, topKmh, rangeBest;
+    double distance;
+    /** Best time trial times: "difficulty:stage" to {seconds, medal}. */
+    final Map<String, Object[]> trials = new HashMap<>();
     List<String> owned = new ArrayList<>();
     String vehicleId;
     Map<String, int[]> upgrades = new HashMap<>();
@@ -51,7 +55,8 @@ final class Game {
     double carX, carZ, carSpeed;
     double timeLimit, cdT;
     int cdBeeps;
-    boolean resultOk;
+    boolean resultOk, trial;
+    String resultTitle = "";
     double topStat, accelStat, steerStat, gripStat, toughStat;
     double steerIn;           // -1..1 from tilt, keys or touch
     boolean brakeHeld, goHeld;
@@ -74,14 +79,24 @@ final class Game {
         String type, kind, state = "waiting";
         double z, x, next, wait, lane, paw;
         int side, dir = 1, colour;
-        boolean done, resolved;
+        boolean done, resolved, tock;
     }
 
     static final class Run {
-        double time, offTime, nextGuide, shiftUntil, magnet, turbo, autopilot, crankUntil, engLevel, flare;
-        int coins, cones, crashes, gear, powerups, puppies, scares;
+        double time, offTime, nextGuide, shiftUntil, magnet, turbo, autopilot, crankUntil, engLevel, flare,
+            nitrous, nextShot, topKmh;
+        int coins, cones, crashes, gear, powerups, puppies, scares, bottles, nitros, targets, bombs, bombsShot, shots;
         boolean wasOff, half, near, s30, s10, shield, inCar, engineOn;
     }
+
+    /** The shooting range. */
+    static final class Range {
+        double time, aim, nextSpawn = 1.0, nextShot;
+        int score, hits, shots, bombs;
+        boolean started, done, s10;
+        final List<Obj> targets = new ArrayList<>();   // x, z = speed, wait = life, resolved = bomb
+    }
+    Range rng = new Range();
 
     Game(Synth synth, Host host, SharedPreferences prefs) {
         this.a = synth;
@@ -110,6 +125,20 @@ final class Game {
         totalCoins = p.getInt("total_coins", 0);
         powerupsTotal = p.getInt("powerups", 0);
         puppiesTotal = p.getInt("puppies", 0);
+        targetsTotal = p.getInt("targets", 0);
+        bombsShotTotal = p.getInt("bombs_shot", 0);
+        nitrosTotal = p.getInt("nitros", 0);
+        topKmh = p.getInt("top_kmh", 0);
+        rangeBest = p.getInt("range_best", 0);
+        distance = Double.parseDouble(p.getString("distance", "0"));
+        trials.clear();
+        for (String part : p.getString("trials", "").split(";")) {
+            String[] kv = part.split("=");
+            if (kv.length != 2) continue;
+            String[] v = kv[1].split(",");
+            if (v.length != 2) continue;
+            try { trials.put(kv[0], new Object[]{Double.parseDouble(v[0]), v[1]}); } catch (NumberFormatException ignored) { }
+        }
         owned.clear();
         for (String s : p.getString("owned", "hatch").split(",")) if (!s.isEmpty() && !owned.contains(s)) owned.add(s);
         if (!owned.contains("hatch")) owned.add(0, "hatch");
@@ -120,8 +149,8 @@ final class Game {
             String[] kv = part.split(":");
             if (kv.length != 2) continue;
             String[] lv = kv[1].split(",");
-            int[] levels = new int[4];
-            for (int i = 0; i < 4 && i < lv.length; i++) levels[i] = clampI(parseInt(lv[i]), 0, Data.MAX_LEVEL);
+            int[] levels = new int[Data.N_UPGRADES];
+            for (int i = 0; i < Data.N_UPGRADES && i < lv.length; i++) levels[i] = clampI(parseInt(lv[i]), 0, Data.MAX_LEVEL);
             upgrades.put(kv[0], levels);
         }
         achievements.clear();
@@ -134,8 +163,13 @@ final class Game {
         StringBuilder up = new StringBuilder();
         for (Map.Entry<String, int[]> e : upgrades.entrySet()) {
             int[] l = e.getValue();
-            up.append(e.getKey()).append(':').append(l[0]).append(',').append(l[1]).append(',').append(l[2]).append(',').append(l[3]).append(';');
+            up.append(e.getKey()).append(':');
+            for (int i = 0; i < l.length; i++) up.append(i > 0 ? "," : "").append(l[i]);
+            up.append(';');
         }
+        StringBuilder tr = new StringBuilder();
+        for (Map.Entry<String, Object[]> e : trials.entrySet())
+            tr.append(e.getKey()).append('=').append(e.getValue()[0]).append(',').append(e.getValue()[1]).append(';');
         StringBuilder ps = new StringBuilder();
         for (int i : passed) ps.append(i).append(',');
         prefs.edit()
@@ -147,6 +181,9 @@ final class Game {
             .putInt("puppies", puppiesTotal).putString("owned", String.join(",", owned)).putString("vehicle", vehicleId)
             .putString("upgrades", up.toString()).putString("achievements", String.join(",", achievements))
             .putString("passed", ps.toString())
+            .putInt("targets", targetsTotal).putInt("bombs_shot", bombsShotTotal).putInt("nitros", nitrosTotal)
+            .putInt("top_kmh", topKmh).putInt("range_best", rangeBest).putString("distance", Double.toString(distance))
+            .putString("trials", tr.toString())
             .apply();
     }
 
@@ -161,7 +198,7 @@ final class Game {
 
     int[] levels(String vid) {
         int[] l = upgrades.get(vid);
-        return l == null ? new int[4] : l;
+        return l == null ? new int[Data.N_UPGRADES] : l;
     }
 
     Data.Difficulty difficultyDef() {
@@ -191,7 +228,7 @@ final class Game {
 
     String buyUpgrade(int idx) {
         int[] l = upgrades.get(vehicleId);
-        if (l == null) { l = new int[4]; upgrades.put(vehicleId, l); }
+        if (l == null) { l = new int[Data.N_UPGRADES]; upgrades.put(vehicleId, l); }
         String label = Data.UPGRADES[idx][1];
         if (l[idx] >= Data.MAX_LEVEL) return label + " is already fully upgraded.";
         int cost = Data.UPGRADE_COST[l[idx]];
@@ -230,18 +267,39 @@ final class Game {
         t.put("new_wheels", owned.size() >= 2);
         boolean tuned = false, full = false;
         for (int[] l : upgrades.values()) {
-            if (l[0] + l[1] + l[2] + l[3] > 0) tuned = true;
-            if (l[0] >= 3 && l[1] >= 3 && l[2] >= 3 && l[3] >= 3) full = true;
+            boolean all = true;
+            for (int i = 0; i < Data.N_UPGRADES; i++) { if (l[i] > 0) tuned = true; if (l[i] < Data.MAX_LEVEL) all = false; }
+            if (all) full = true;
         }
         t.put("tuned_up", tuned);
         t.put("fully_loaded", full);
         t.put("collector", owned.size() >= Data.VEHICLES.length);
-        t.put("night_owl", passed.contains(Data.STAGES.length - 1));
+        t.put("night_owl", passed.contains(4));
         boolean champ = true;
         for (int i = 0; i < Data.STAGES.length; i++) if (!passed.contains(i)) champ = false;
         t.put("champion", champ);
         t.put("big_saver", cash >= 1000);
         t.put("puppy_protector", puppiesTotal >= 10);
+        t.put("sharpshooter", targetsTotal >= 10);
+        t.put("bomb_squad", bombsShotTotal >= 10);
+        t.put("bomb_dodger", fin && st.bombs > 0 && ((Integer) r.get("bombs")) == 0);
+        t.put("nitro_rush", nitrosTotal >= 10);
+        t.put("speed_demon", topKmh >= 200);
+        boolean anyMedal = false, gold = false;
+        Set<String> medalStages = new HashSet<>();
+        for (Map.Entry<String, Object[]> e : trials.entrySet()) {
+            String m = (String) e.getValue()[1];
+            if (!m.equals("none")) { anyMedal = true; medalStages.add(e.getKey().substring(e.getKey().indexOf(':') + 1)); }
+            if (m.equals("gold")) gold = true;
+        }
+        t.put("on_the_clock", anyMedal);
+        t.put("gold_rush", gold);
+        t.put("medal_case", medalStages.size() >= 5);
+        t.put("range_rookie", rangeBest >= 10);
+        t.put("range_master", rangeBest >= 25);
+        t.put("mountain_goat", passed.contains(7));
+        t.put("road_warrior", distance >= 100000);
+        t.put("high_roller", cash >= 5000);
         List<String> fresh = new ArrayList<>();
         for (String[] ach : Data.ACHIEVEMENTS) {
             if (Boolean.TRUE.equals(t.get(ach[0])) && !achievements.contains(ach[0])) {
@@ -286,8 +344,21 @@ final class Game {
     }
 
     // ------------------------------------------------------------ stage setup
-    void setupStage(int i) {
+    String trialKey(int i) { return difficulty + ":" + i; }
+
+    double[] medalTimes(int i) {
+        Data.Stage st = Data.STAGES[i];
+        double ideal = st.len / (st.kmh / 3.6 * difficultyDef().speed);
+        double[] out = new double[3];
+        for (int k = 0; k < 3; k++) out[k] = Math.round(ideal * Data.MEDAL_FACTOR[k] * 10) / 10.0;
+        return out;
+    }
+
+    void setupStage(int i) { setupStage(i, false); }
+
+    void setupStage(int i, boolean asTrial) {
         previewT = -1;
+        trial = asTrial;
         a.silence();
         stageI = i;
         stage = Data.STAGES[i];
@@ -303,12 +374,21 @@ final class Game {
         carX = 0; carZ = 0; carSpeed = 0;
         buildRoad();
         buildObjects();
-        timeLimit = stage.time > 0 ? stage.time * diff.time : 0;
+        timeLimit = stage.time > 0 && !trial ? stage.time * diff.time : 0;
         g = new Run();
+        g.bottles = lv[4];
         state = "ready";
-        String limit = timeLimit > 0 ? " You have " + Math.round(timeLimit) + " seconds." : "";
-        say("Stage " + (i + 1) + ", " + stage.name + ". " + stage.goal + limit + " You are standing next to your "
-            + v.name + ". Press Get in.");
+        String nitro = g.bottles > 0 ? " You have " + g.bottles + " nitrous " + (g.bottles == 1 ? "bottle" : "bottles") + ". Press Nitrous to fire one." : "";
+        if (trial) {
+            double[] mt = medalTimes(i);
+            say("Time trial, stage " + (i + 1) + ", " + stage.name + ". Reach the finish as fast as you can. Gold is "
+                + Math.round(mt[0]) + " seconds, silver " + Math.round(mt[1]) + ", bronze " + Math.round(mt[2]) + "." + nitro
+                + " You are standing next to your " + v.name + ". Press Get in.");
+        } else {
+            String limit = timeLimit > 0 ? " You have " + Math.round(timeLimit) + " seconds." : "";
+            say("Stage " + (i + 1) + ", " + stage.name + ". " + stage.goal + limit + nitro + " You are standing next to your "
+                + v.name + ". Press Get in.");
+        }
         host.stateChanged();
     }
 
@@ -339,14 +419,16 @@ final class Game {
         for (int i = 0; i < stage.cones; i++) types.add("cone");
         for (int i = 0; i < diff.powerups; i++) types.add("power");
         for (int i = 0; i < Data.PUPPIES[stageI]; i++) types.add("puppy");
+        for (int i = 0; i < stage.bombs; i++) types.add("bomb");
+        for (int i = 0; i < stage.targets; i++) types.add("target");
         Collections.shuffle(types, rnd);
         double spacing = (stage.len - 220.0) / Math.max(1, types.size());
-        double[] lanes = {-0.4, 0, 0.4};
+        double[] lanes = {-0.4, 0, 0.4}, targetLanes = {-0.6, -0.3, 0, 0.3, 0.6};
         for (int i = 0; i < types.size(); i++) {
             Obj o = new Obj();
             o.type = types.get(i);
             o.z = 160 + i * spacing + rnd.nextDouble() * spacing * 0.4;
-            o.x = lanes[rnd.nextInt(3)];
+            o.x = o.type.equals("target") ? targetLanes[rnd.nextInt(5)] : lanes[rnd.nextInt(3)];
             o.kind = Data.POWER_IDS[rnd.nextInt(Data.POWER_IDS.length)];
             o.side = rnd.nextBoolean() ? 1 : -1;
             o.colour = PUPPY_COLOURS[rnd.nextInt(PUPPY_COLOURS.length)];
@@ -445,6 +527,7 @@ final class Game {
                 if (cdT > 3.0) { a.count(true); state = "driving"; host.stateChanged(); }
                 break;
             case "driving": update(dt); break;
+            case "range": updateRange(dt); break;
             default: break;
         }
     }
@@ -490,7 +573,7 @@ final class Game {
             nextBeep = now + (0.45 - 0.37 * close);
         }
         a.offroad.rate = 150 + speedMs * 40;
-        a.offroad.gain.target = off ? 0.9 * Math.max(moving, 0.3) : 0;
+        a.offroad.gain.target = off ? 0.6 * Math.max(moving, 0.3) : 0;
     }
 
     void update(double dt) {
@@ -503,10 +586,15 @@ final class Game {
         if (g.magnet > 0 && (g.magnet -= dt) <= 0) { a.powerEnd(); say("Magnet is over."); }
         if (g.turbo > 0 && (g.turbo -= dt) <= 0) { a.powerEnd(); say("Turbo is over."); }
         if (g.autopilot > 0 && (g.autopilot -= dt) <= 0) { a.powerEnd(); say("Autopilot is over."); }
-        double limit = top * (g.turbo > 0 ? 1.35 : 1.0);
+        if (g.nitrous > 0 && (g.nitrous -= dt) <= 0) {
+            a.powerEnd();
+            say("Nitrous is over." + (g.bottles > 0 ? " " + g.bottles + (g.bottles == 1 ? " bottle" : " bottles") + " left." : ""));
+        }
+        boolean nos = g.nitrous > 0;
+        double limit = top * (g.turbo > 0 ? 1.35 : 1.0) * (nos ? 1.6 : 1.0);
 
         // speed and throttle
-        double accel = 5 * accelStat * (g.turbo > 0 ? 2 : 1), throttle;
+        double accel = 5 * accelStat * (g.turbo > 0 ? 2 : 1) * (nos ? 3 : 1), throttle;
         boolean canGo = g.inCar && g.engineOn;
         boolean auto = speed.equals("auto");
         if (!canGo || (auto && brakeHeld)) {
@@ -520,7 +608,7 @@ final class Game {
             if (goHeld) { carSpeed += accel * 1.2 * dt; throttle = 1; }
             else if (brakeHeld) { carSpeed -= 12 * dt; throttle = 0; }
             else { carSpeed -= dt; throttle = 0.15; }
-            carSpeed = clamp(carSpeed, 0, Math.max(limit, Math.min(carSpeed, top * 1.35)));
+            carSpeed = clamp(carSpeed, 0, Math.max(limit, Math.min(carSpeed, top * 1.35 * (nos ? 1.6 : 1))));
             if (carSpeed > limit) carSpeed = Math.max(limit, carSpeed - 3 * dt);
         }
         double ax = Math.abs(carX);
@@ -554,6 +642,8 @@ final class Game {
         a.tires.gain.target = (0.04 + 0.14 * sf) * Math.min(1, carSpeed / 2);
         a.wind.gain.target = 0.12 * Math.pow(carSpeed / 30, 2);
         a.turbo.gain.target = g.turbo > 0 ? 0.12 : 0;
+        a.nitro.gain.target = nos ? 0.2 : 0;
+        g.topKmh = Math.max(g.topKmh, carSpeed * 3.6);
 
         // edge of the road
         double close = off ? 1 : clamp((ax - 0.45) / 0.55, 0, 1);
@@ -582,18 +672,36 @@ final class Game {
             if (ob.done) continue;
             double dist = ob.z - carZ;
             if (ob.type.equals("puppy")) { updatePuppy(ob, dist, dt, width); continue; }
+            if (ob.type.equals("target")) {   // targets stand beside and above the road: you can only shoot them
+                if (dist < -3) ob.done = true;
+                else if (dist < 90 && now > ob.next) {
+                    double d = Math.max(0, dist), vol = Math.pow(1 - d / 90, 1.5);
+                    a.targetAhead(0.05 + vol * 0.3, clamp((ob.x - carX) * 1.4, -1, 1), linedUp(ob));
+                    ob.next = now + 0.3 + 0.4 * d / 90;
+                }
+                continue;
+            }
             if (dist < 0) {
                 ob.done = true;
                 double reach = ob.type.equals("coin") && g.magnet > 0 ? 1.2 : width;
-                if (Math.abs(carX - ob.x) < reach) touch(ob);
+                if (Math.abs(carX - ob.x) < reach) {
+                    if (ob.type.equals("bomb")) { bombHit(ob); if (!state.equals("driving")) return; }
+                    else touch(ob);
+                }
                 continue;
             }
             if (dist < 90 && now > ob.next) {
-                double vol = Math.pow(1 - dist / 90, 1.5), opan = clamp((ob.x - carX) * 1.4, -1, 1);
+                double vol = Math.pow(1 - dist / 90, 1.5), opan = clamp((ob.x - carX) * 1.4, -1, 1), gap = 0.22 + 0.5 * dist / 90;
                 if (ob.type.equals("coin")) a.coinAhead(0.05 + vol * 0.35, opan);
                 else if (ob.type.equals("cone")) a.coneAhead(0.05 + vol * 0.35, opan);
+                else if (ob.type.equals("bomb")) {
+                    ob.tock = !ob.tock;
+                    a.bombTick(0.05 + vol * 0.35, opan, ob.tock);
+                    if (dist < 30) a.bombBeep(0.04 + vol * 0.12, opan);
+                    gap = 0.1 + 0.45 * dist / 90;
+                }
                 else a.powerAhead(0.04 + vol * 0.25, opan);
-                ob.next = now + 0.22 + 0.5 * dist / 90;
+                ob.next = now + gap;
             }
         }
 
@@ -694,19 +802,90 @@ final class Game {
             default: {
                 int k = Arrays.asList(Data.POWER_IDS).indexOf(ob.kind);
                 g.powerups++;
+                String desc = Data.POWER_DESC[k];
                 if (ob.kind.equals("shield")) g.shield = true;
                 else if (ob.kind.equals("magnet")) g.magnet = Data.POWER_SECS[k];
                 else if (ob.kind.equals("turbo")) g.turbo = Data.POWER_SECS[k];
+                else if (ob.kind.equals("nitrous")) {
+                    g.bottles = Math.min(Data.NITROUS_MAX, g.bottles + 1);
+                    desc = "You have " + g.bottles + ". Press Nitrous to fire it.";
+                }
                 else g.autopilot = Data.POWER_SECS[k];
                 a.powerGet(ob.kind);
                 host.pop(Data.POWER_NAMES[k] + "!", CYAN);
-                say(Data.POWER_NAMES[k] + "! " + Data.POWER_DESC[k]);
+                say(Data.POWER_NAMES[k] + "! " + desc);
             }
         }
     }
 
-    void crash() {
+    // ------------------------------------------------------------ shooting, bombs and nitrous
+    double aimWidth() { return 0.15 + 0.5 * diff.width; }
+    boolean linedUp(Obj ob) { return Math.abs(ob.x - carX) < aimWidth(); }
+
+    void fire() {
+        if (!state.equals("driving")) return;
+        if (!g.inCar) { say("Get in first."); return; }
+        if (now < g.nextShot) return;
+        g.nextShot = now + Data.SHOT_GAP;
+        g.shots++;
+        a.shoot();
+        Obj best = null;
+        double bestD = Data.SHOT_RANGE;
+        for (Obj ob : objects) {
+            if (ob.done || !(ob.type.equals("target") || ob.type.equals("bomb"))) continue;
+            double d = ob.z - carZ;
+            if (d > 0 && d < bestD && linedUp(ob)) { best = ob; bestD = d; }
+        }
+        if (best == null) { a.miss(rnd.nextBoolean() ? 0.6 : -0.6); return; }
+        best.done = true;
+        double pan = clamp((best.x - carX) * 1.4, -1, 1);
+        if (best.type.equals("target")) {
+            g.targets++;
+            a.targetHit(pan);
+            host.pop("+" + Data.TARGET_CASH, YELLOW);
+            say("Hit! " + g.targets + (stage.needTargets > 0 && !trial ? " of " + stage.needTargets + "." : "."));
+        } else {
+            g.bombsShot++;
+            a.explosion(0.35 + 0.4 * (1 - bestD / Data.SHOT_RANGE), pan, 0.05);
+            host.boom(best.z, best.x);
+            host.pop("+" + Data.BOMB_CASH, ORANGE);
+            say("Bomb destroyed! Plus " + Data.BOMB_CASH + " cash.");
+        }
+    }
+
+    void fireNitrous() {
+        if (!state.equals("driving")) { say("Nitrous works once the race has started."); return; }
+        if (!g.inCar || !g.engineOn) { say("Start the engine first."); return; }
+        if (g.nitrous > 0) return;
+        if (g.bottles <= 0) { a.denied(); say("No nitrous bottles. Grab a nitrous power up, or buy the Nitrous tank upgrade."); return; }
+        g.bottles--;
+        g.nitros++;
+        g.nitrous = Data.NITROUS_SECS;
+        a.nitroFire();
+        host.pop("NITROUS!", CYAN);
+        say("Nitrous!");
+    }
+
+    void bombHit(Obj ob) {
+        double pan = clamp((ob.x - carX) * 1.4, -1, 1);
+        host.boom(ob.z, ob.x);
         if (g.shield) {
+            g.shield = false;
+            a.shieldUsed(pan);
+            a.explosion(0.5, pan, 0);
+            host.pop("Shield!", CYAN);
+            say("Boom! Your shield blocked the blast!");
+            return;
+        }
+        g.bombs++;
+        a.explosion(0.8, pan, 0);
+        crash(true);
+    }
+
+    void crash() { crash(false); }
+
+    void crash(boolean bomb) {
+        if (g.shield && !bomb) {
             g.shield = false;
             a.shieldUsed(0);
             carX = Math.copySign(0.9, carX);
@@ -725,21 +904,44 @@ final class Game {
         int limit = diff.crashes;
         if (g.crashes >= limit) { endStage(false, "You crashed " + limit + " times."); return; }
         int left = limit - g.crashes;
-        say("Crash! You went into the ditch. Back in the middle of the road. " + left + (left == 1 ? " crash" : " crashes") + " left.");
+        say((bomb ? "Boom! You hit a bomb." : "Crash! You went into the ditch.") + " Back in the middle of the road. " + left + (left == 1 ? " crash" : " crashes") + " left.");
+    }
+
+    /** Add this run's coins, hits and distance to the totals. */
+    void bank() {
+        totalCoins += g.coins;
+        powerupsTotal += g.powerups;
+        puppiesTotal += g.puppies;
+        targetsTotal += g.targets;
+        bombsShotTotal += g.bombsShot;
+        nitrosTotal += g.nitros;
+        topKmh = Math.max(topKmh, (int) g.topKmh);
+        distance += Math.min(carZ, stage.len);
+    }
+
+    Map<String, Object> resultMap(boolean ok) {
+        Map<String, Object> r = new HashMap<>();
+        r.put("ok", ok); r.put("stage", stage); r.put("coins", g.coins); r.put("cones", g.cones);
+        r.put("crashes", g.crashes); r.put("off_time", g.offTime); r.put("bombs", g.bombs);
+        return r;
     }
 
     void endStage(boolean finished, String reason) {
         state = "result";
         a.silence();
+        if (trial) { endTrial(finished, reason); return; }
         Data.Stage st = stage;
         List<String> problems = new ArrayList<>();
         if (finished) {
             if (g.coins < st.need) problems.add("You needed " + st.need + " coins but got " + g.coins + ".");
             if (g.cones > st.maxCones) problems.add("You hit " + g.cones + " cones, the limit was " + st.maxCones + ".");
+            if (g.targets < st.needTargets) problems.add("You needed to hit " + st.needTargets + " targets but hit " + g.targets + ".");
         }
         boolean ok = finished && problems.isEmpty();
         resultOk = ok;
+        resultTitle = ok ? "Stage complete!" : "Stage not passed";
         int coinCash = g.coins * Data.COIN_CASH, prize = 0, bonus = 0, puppyCash = g.puppies * Data.PUPPY_CASH;
+        int hitCash = g.targets * Data.TARGET_CASH + g.bombsShot * Data.BOMB_CASH;
         boolean first = ok && !passed.contains(stageI);
         if (ok) {
             prize = (int) Math.round(st.prize * (first ? 2 : 1) * diff.cash);
@@ -747,25 +949,23 @@ final class Game {
             if (first) passed.add(stageI);
             if (stageI < Data.STAGES.length - 1 && stageSetting <= stageI) stageSetting = stageI + 1;
         }
-        int earned = coinCash + prize + bonus + puppyCash;
+        int earned = coinCash + prize + bonus + puppyCash + hitCash;
         cash += earned;
-        totalCoins += g.coins;
-        powerupsTotal += g.powerups;
-        puppiesTotal += g.puppies;
-        Map<String, Object> r = new HashMap<>();
-        r.put("ok", ok); r.put("stage", st); r.put("coins", g.coins); r.put("cones", g.cones);
-        r.put("crashes", g.crashes); r.put("off_time", g.offTime);
-        String news = checkAchievements(r);
+        bank();
+        String news = checkAchievements(resultMap(ok));
         save();
         List<String> parts = new ArrayList<>();
         if (prize > 0) parts.add(prize + " for " + (first ? "passing for the first time" : "passing"));
         if (puppyCash > 0) parts.add(puppyCash + " for puppies");
+        if (hitCash > 0) parts.add(hitCash + " for shooting");
         if (coinCash > 0) parts.add(coinCash + " for coins");
         if (bonus > 0) parts.add(bonus + " for clean driving");
         String money = "You earned " + earned + " cash" + (parts.isEmpty() ? "." : ": " + String.join(", ", parts) + ".")
             + " You have " + cash + " cash.";
         String stats = "Time " + Math.round(g.time) + " seconds. Coins " + g.coins + ". Cones hit " + g.cones
             + ". Crashes " + g.crashes + ".";
+        if (st.targets > 0) stats += " Targets hit " + g.targets + ".";
+        if (st.bombs > 0) stats += " Bombs shot " + g.bombsShot + ", bombs hit " + g.bombs + ".";
         List<String> msg = new ArrayList<>();
         if (ok) {
             a.finish();
@@ -785,6 +985,176 @@ final class Game {
         host.stateChanged();
     }
 
+    void endTrial(boolean finished, String reason) {
+        double t = g.time;
+        double[] mt = medalTimes(stageI);
+        int medal = -1, medalCash = 0, bestCash = 0;
+        boolean newBest = false;
+        if (finished) {
+            for (int k = 0; k < 3; k++) if (t <= mt[k]) { medal = k; medalCash = (int) Math.round(Data.MEDAL_CASH[k] * diff.cash); break; }
+            String key = trialKey(stageI);
+            Object[] rec = trials.get(key);
+            newBest = rec == null || t < (Double) rec[0];
+            if (rec != null && newBest) bestCash = Data.NEW_BEST_CASH;
+            if (newBest) trials.put(key, new Object[]{Math.round(t * 100) / 100.0, medal >= 0 ? Data.MEDAL_IDS[medal] : "none"});
+        }
+        resultOk = finished;
+        int coinCash = g.coins * Data.COIN_CASH, hitCash = g.targets * Data.TARGET_CASH + g.bombsShot * Data.BOMB_CASH;
+        int puppyCash = g.puppies * Data.PUPPY_CASH;
+        int earned = coinCash + hitCash + puppyCash + medalCash + bestCash;
+        cash += earned;
+        bank();
+        String news = checkAchievements(resultMap(finished));
+        save();
+        List<String> parts = new ArrayList<>();
+        if (medalCash > 0) parts.add(medalCash + " for the medal");
+        if (bestCash > 0) parts.add(bestCash + " for your new best time");
+        if (coinCash > 0) parts.add(coinCash + " for coins");
+        if (hitCash > 0) parts.add(hitCash + " for shooting");
+        if (puppyCash > 0) parts.add(puppyCash + " for puppies");
+        String money = "You earned " + earned + " cash" + (parts.isEmpty() ? "." : ": " + String.join(", ", parts) + ".")
+            + " You have " + cash + " cash.";
+        List<String> msg = new ArrayList<>();
+        if (finished) {
+            a.finish();
+            resultTitle = medal >= 0 ? Data.MEDAL_NAMES[medal] + " medal!" : "Finished";
+            msg.add("Time trial finished in " + String.format(java.util.Locale.US, "%.1f", t) + " seconds.");
+            msg.add((medal >= 0 ? Data.MEDAL_NAMES[medal] + " medal!" : "No medal this time. Bronze needs " + Math.round(mt[2]) + " seconds.")
+                + (newBest ? " New best time!" : ""));
+            msg.addAll(Arrays.asList(money, news, "Press Play again, or Menu."));
+        } else {
+            a.fail();
+            resultTitle = "Not finished";
+            msg.addAll(Arrays.asList("Time trial not finished.", reason, money, news, "Press Play again, or Menu."));
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String m : msg) if (m != null && !m.isEmpty()) sb.append(sb.length() > 0 ? " " : "").append(m);
+        say(sb.toString());
+        host.stateChanged();
+    }
+
+    // ------------------------------------------------------------ the shooting range
+    void setupRange() {
+        previewT = -1;
+        trial = false;
+        a.silence();
+        diff = difficultyDef();
+        rng = new Range();
+        state = "range";
+        say("Shooting range. You have " + Data.RANGE_SECS + " seconds. Tilt the phone to turn your aim. Targets hum "
+            + "from where they stand, and the hum goes higher when you are lined up. Press Fire to shoot. Do not shoot "
+            + "the ticking bombs, they take away 2 points. Press Fire to begin.");
+        host.stateChanged();
+    }
+
+    double rangeTol() { return 0.07 + 0.2 * diff.width; }
+
+    boolean rangeLocked() {
+        for (Obj t : rng.targets) if (!t.resolved && Math.abs(t.x - rng.aim) < rangeTol()) return true;
+        return false;
+    }
+
+    void updateRange(double dt) {
+        Range r = rng;
+        if (!r.started || r.done) return;
+        r.time += dt;
+        r.aim = clamp(r.aim + clamp(steerIn, -1, 1) * dt * 1.1, -1, 1);
+        if (!r.s10 && Data.RANGE_SECS - r.time < 10) { r.s10 = true; say("10 seconds left!"); }
+        if (r.time >= Data.RANGE_SECS) { endRange(); return; }
+        boolean target = false, bomb = false;
+        for (int i = r.targets.size() - 1; i >= 0; i--) {
+            Obj t = r.targets.get(i);
+            t.wait -= dt;
+            t.x += t.z * dt;
+            if (Math.abs(t.x) > 0.95) { t.z = -t.z; t.x = clamp(t.x, -0.95, 0.95); }
+            double pan = clamp((t.x - r.aim) * 1.6, -1, 1);
+            if (t.wait <= 0) {
+                if (!t.resolved) a.sweep(600, 300, 0.15, 0.06, pan, 0);
+                r.targets.remove(i);
+                continue;
+            }
+            if (now > t.next) {
+                if (t.resolved) { t.tock = !t.tock; a.bombTick(0.3, pan, t.tock); t.next = now + 0.22; }
+                else { a.targetAhead(0.35, pan, Math.abs(t.x - r.aim) < rangeTol()); t.next = now + 0.3; }
+            }
+            if (t.resolved) bomb = true; else target = true;
+        }
+        if (!target && r.time >= r.nextSpawn) {
+            int sc = r.score;
+            double x;
+            do { x = rnd.nextDouble() * 1.8 - 0.9; } while (Math.abs(x - r.aim) < 0.35);
+            Obj t = new Obj();
+            t.x = x;
+            t.z = sc >= 12 ? (rnd.nextBoolean() ? 1 : -1) * (0.12 + rnd.nextDouble() * 0.18) : 0;
+            t.wait = Math.max(1.8, 4.0 - 0.09 * sc);
+            r.targets.add(t);
+            if (sc >= 6 && rnd.nextDouble() < 0.35 && !bomb) {
+                Obj b = new Obj();
+                b.x = clamp(x + (rnd.nextBoolean() ? 1 : -1) * (0.3 + rnd.nextDouble() * 0.3), -0.9, 0.9);
+                b.wait = 3.0;
+                b.resolved = true;
+                b.next = now + 0.1;
+                r.targets.add(b);
+            }
+            r.nextSpawn = r.time + 0.4 + rnd.nextDouble() * 0.6;
+        }
+    }
+
+    void rangeFire() {
+        Range r = rng;
+        if (r.done) { setupRange(); return; }
+        if (!r.started) { r.started = true; a.count(true); say("Go!"); return; }
+        if (now < r.nextShot) return;
+        r.nextShot = now + 0.25;
+        r.shots++;
+        a.shoot();
+        Obj hit = null;
+        for (Obj t : r.targets)
+            if (Math.abs(t.x - r.aim) < rangeTol() && (hit == null || (hit.resolved && !t.resolved))) hit = t;
+        if (hit == null) { a.miss(rnd.nextBoolean() ? 0.6 : -0.6); return; }
+        r.targets.remove(hit);
+        if (hit.resolved) {
+            r.bombs++;
+            r.score = Math.max(0, r.score - 2);
+            a.explosion(0.6, 0, 0);
+            host.pop("-2", ORANGE);
+            say("Bomb! Minus 2. Score " + r.score + ".");
+        } else {
+            r.hits++;
+            r.score++;
+            a.targetHit(0);
+            host.pop("+1", YELLOW);
+            say(Integer.toString(r.score));
+            r.nextSpawn = r.time + 0.3 + rnd.nextDouble() * 0.5;
+        }
+    }
+
+    void endRange() {
+        Range r = rng;
+        r.done = true;
+        r.targets.clear();
+        int earned = (int) Math.round(r.score * Data.RANGE_HIT_CASH * diff.cash);
+        cash += earned;
+        boolean best = r.score > rangeBest;
+        if (best) rangeBest = r.score;
+        String news = checkAchievements(null);
+        save();
+        a.finish();
+        StringBuilder sb = new StringBuilder("Time is up! Your score is " + r.score + ".");
+        if (r.shots > 0) sb.append(" You hit ").append(r.hits).append(" of ").append(r.shots).append(" shots.");
+        if (r.bombs > 0) sb.append(" You shot ").append(r.bombs).append(r.bombs == 1 ? " bomb." : " bombs.");
+        sb.append(best ? " New best score!" : " Your best is " + rangeBest + ".");
+        sb.append(" You earned ").append(earned).append(" cash. You have ").append(cash).append(" cash.");
+        if (!news.isEmpty()) sb.append(' ').append(news);
+        sb.append(" Press Play again, or Menu.");
+        say(sb.toString());
+        host.stateChanged();
+    }
+
+    String rangeStatus() {
+        return "Score " + rng.score + ". " + Math.max(0, (int) Math.ceil(Data.RANGE_SECS - rng.time)) + " seconds left. Your best is " + rangeBest + ".";
+    }
+
     String status() {
         Data.Stage st = stage;
         StringBuilder s = new StringBuilder("Speed " + Math.round(carSpeed * 3.6) + ". "
@@ -792,6 +1162,10 @@ final class Game {
         if (st.coins > 0) s.append(" Coins ").append(g.coins).append(st.need > 0 ? " of " + st.need + " needed." : ".");
         if (st.cones > 0) s.append(" Cones hit ").append(g.cones).append(" of ").append(st.maxCones).append(" allowed.");
         if (g.puppies > 0) s.append(" Puppies safe ").append(g.puppies).append(".");
+        if (st.targets > 0) s.append(" Targets hit ").append(g.targets).append(st.needTargets > 0 && !trial ? " of " + st.needTargets + " needed." : ".");
+        if (st.bombs > 0) s.append(" Bombs hit ").append(g.bombs).append(".");
+        if (trial) s.append(" Time ").append(String.format(java.util.Locale.US, "%.1f", g.time)).append(" seconds.");
+        if (g.bottles > 0) s.append(" Nitrous bottles ").append(g.bottles).append(".");
         if (timeLimit > 0) s.append(" ").append(Math.max(0, Math.round(timeLimit - g.time))).append(" seconds left.");
         if (!g.inCar) s.append(" You are outside your vehicle. Press Get in.");
         else if (!g.engineOn) s.append(" The engine is off. Press Engine to start it.");
@@ -799,6 +1173,7 @@ final class Game {
         if (g.magnet > 0) on.add("Magnet");
         if (g.turbo > 0) on.add("Turbo");
         if (g.autopilot > 0) on.add("Autopilot");
+        if (g.nitrous > 0) on.add("Nitrous");
         if (g.shield) on.add("Shield");
         if (!on.isEmpty()) s.append(" Power ups on: ").append(String.join(", ", on)).append(".");
         return s.toString();
@@ -819,6 +1194,7 @@ final class Game {
 
     void toMenu() {
         a.silence();
+        trial = false;
         state = "menu";
         brakeHeld = goHeld = false;
         host.stateChanged();
