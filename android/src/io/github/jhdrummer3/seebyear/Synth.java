@@ -28,6 +28,8 @@ final class Synth implements Runnable {
     final Engine engine;
     final NoiseLoop tires, wind, turbo, nitro;
     final ToneLoop whistle = new ToneLoop(), whine = new ToneLoop();   // turbocharger and supercharger
+    final ToneLoop squealTone = new ToneLoop();
+    NoiseLoop squeal;   // tires sliding
     final RivalVoice[] rivals = {new RivalVoice(), new RivalVoice(), new RivalVoice()};
     final Reverb reverb = new Reverb();
     /** Sounds made while this is set get no echo: steering cues, clicks and the power up sounds. */
@@ -58,6 +60,7 @@ final class Synth implements Runnable {
         wind = new NoiseLoop(windN, 2, 0.35, 0.23);
         turbo = new NoiseLoop(high, 2, 0.3, 3.0);
         nitro = new NoiseLoop(high, 2, 0.25, 11.0);
+        squeal = new NoiseLoop(noise(1100, 3200, 12), 2, 0.5, 13.0);
         rumble = new GrainVoice(thumpG, true);
         gravel = new GrainVoice(gravelG, false);
         offroad = new GrainVoice(offG, false);
@@ -393,7 +396,7 @@ final class Synth implements Runnable {
      */
     final class RivalVoice {
         final Ramp freq = new Ramp(60), gain = new Ramp(0), pan = new Ramp(0);
-        volatile boolean dark;
+        volatile double muffle;   // 0 clear, 1 muffled: behind you, or far away, as distance softens real sounds
         double phase;
         final double[] pa = new double[2], pb = new double[2];
 
@@ -402,15 +405,14 @@ final class Synth implements Runnable {
             gain.cur = g1; freq.cur = f1; pan.cur = p1;
             if (g0 == 0 && g1 == 0) return;
             panGains(p0, pa); panGains(p1, pb);
-            boolean dk = dark;
-            double norm = 0;
-            for (int k = 1; k <= 8; k++) norm += (dk && k > 3 ? 0.2 : 1.0) / k;
+            double mu = muffle, norm = 0;
+            for (int k = 1; k <= 8; k++) norm += (k > 3 ? 1 - 0.8 * mu : 1.0) / k;
             for (int i = 0; i < n; i++) {
                 double r = (double) i / n;
                 phase += TWO_PI * (f0 + (f1 - f0) * r) / SR;
                 if (phase > TWO_PI * 1000) phase -= TWO_PI * 1000;
                 double sig = 0;
-                for (int k = 1; k <= 8; k++) sig += (dk && k > 3 ? 0.2 : 1.0) / k * Math.sin(k * phase);
+                for (int k = 1; k <= 8; k++) sig += (k > 3 ? 1 - 0.8 * mu : 1.0) / k * Math.sin(k * phase);
                 sig = sig / norm * (0.75 + 0.25 * Math.sin(phase * 2)) * (g0 + (g1 - g0) * r);
                 L[i] += (float) (sig * (pa[0] + (pb[0] - pa[0]) * r));
                 R[i] += (float) (sig * (pa[1] + (pb[1] - pa[1]) * r));
@@ -539,6 +541,8 @@ final class Synth implements Runnable {
         nitro.render(L, R, n);
         whistle.render(L, R, n);
         whine.render(L, R, n);
+        squeal.render(L, R, n);
+        squealTone.render(L, R, n);
         for (RivalVoice v : rivals) v.render(L, R, n);
         rumble.render(L, R, n);
         gravel.render(L, R, n);
@@ -589,6 +593,8 @@ final class Synth implements Runnable {
         nitro.gain.target = 0;
         whistle.gain.target = 0;
         whine.gain.target = 0;
+        squeal.gain.target = 0;
+        squealTone.gain.target = 0;
         rumble.gain.target = 0;
         gravel.gain.target = 0;
         offroad.gain.target = 0;

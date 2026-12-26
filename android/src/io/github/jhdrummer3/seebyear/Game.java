@@ -37,6 +37,8 @@ final class Game {
     String device, askDevice, seated;
     String difficulty, edge, guide, speed, speech, tilt, orientation, steer, echo, bombsOpt, targetsOpt, nitrousRoad, aimHelp, quickStart, conesOpt, puppiesOpt, rivalsOpt, tauntsOpt;
     double nextTaunt;
+    /** Where each rival was when they last taunted you, so their words come from that side. */
+    final Map<String, Double> tauntPan = new HashMap<>();
     boolean fight;   // rivals shoot in this race
     double engineVol, volume, rate;
 
@@ -514,10 +516,13 @@ final class Game {
             }
             if (voice != null) {
                 double dz = r.z - carZ;
-                voice.freq.target = 45 + 110 * clamp(r.speed / Math.max(base, 1), 0, 1.4);
+                // The Doppler effect: a car coming toward you sounds higher, one going away lower.
+                double toward = clamp((carSpeed - r.speed) * dz / Math.sqrt(dz * dz + 4), -60, 60);
+                double doppler = clamp(343 / (343 - toward), 0.82, 1.22);
+                voice.freq.target = (45 + 110 * clamp(r.speed / Math.max(base, 1), 0, 1.4)) * doppler;
                 voice.gain.target = r.done ? 0 : 0.22 * Math.pow(clamp(1 - Math.abs(dz) / 90, 0, 1), 1.5);
                 voice.pan.target = clamp((r.x - carX) * 1.4, -1, 1);
-                voice.dark = dz < 0;
+                voice.muffle = dz < 0 ? 1.0 : clamp((Math.abs(dz) - 20) / 60, 0, 0.8);
             }
         }
         g.pos = position();
@@ -527,6 +532,7 @@ final class Game {
     String taunt(Rival r, String kind, double chance) {
         if (!tauntsOpt.equals("on") || r == null || now < nextTaunt || rnd.nextDouble() > chance) return "";
         nextTaunt = now + 6;
+        tauntPan.put(r.name, clamp((r.x - carX) * 1.4, -1, 1));
         String[] lines = Data.TAUNTS[Arrays.asList(Data.TAUNT_KINDS).indexOf(kind)];
         return " " + r.name + " says: " + lines[rnd.nextInt(lines.length)];
     }
@@ -1324,6 +1330,14 @@ final class Game {
         a.wind.gain.target = 0.12 * Math.pow(carSpeed / 30, 2);
         a.turbo.gain.target = g.turbo > 0 ? 0.12 : 0;
         a.nitro.gain.target = nos ? 0.2 : 0;
+        // Tires squeal when you turn hard at speed or brake hard, and not on gravel.
+        double lateral = Math.abs(steer) * sf * sf * (Math.abs(curveAt(carZ)) > 0.6 ? 1.3 : 1.0);
+        double sq = clamp((lateral - 0.55) / 0.45, 0, 1) * 0.1;
+        if (brakeHeld && carSpeed > 8 && g.inCar) sq = Math.max(sq, 0.08 * clamp(carSpeed / 30, 0, 1));
+        if (off) sq = 0;
+        a.squeal.gain.target = sq;
+        a.squealTone.gain.target = sq * 0.25;
+        a.squealTone.freq.target = 900 + 400 * clamp(lateral, 0, 1);
         Data.Vehicle ve = vehicle();
         double rfrac = ve.electric ? 0 : clamp(rpm / ve.redline, 0, 1);
         boolean piston = g.engineOn && !ve.electric;

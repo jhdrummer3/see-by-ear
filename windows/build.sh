@@ -25,11 +25,27 @@ printf 'python312.zip\r\n.\r\nLib\\site-packages\r\nimport site\r\n' > "$D/pytho
 
 # Libraries, as ready-made Windows wheels
 python3 -m pip download --quiet --dest cache/wheels --only-binary=:all: --platform win_amd64 \
-  --python-version 3.12 --implementation cp "pygame-ce==2.5.*" "numpy==2.*" comtypes
+  --python-version 3.12 --implementation cp "pygame-ce==2.5.*" "numpy==2.*" comtypes "piper-tts==1.9.*" "onnxruntime==1.*"
 for w in cache/wheels/*.whl; do unzip -qo "$w" -d "$D/python/Lib/site-packages"; done
+# The voice engine needs Microsoft's C++ library, which not every Windows has. numpy ships a copy;
+# put it next to Python, where Windows always looks.
+cp "$D"/python/Lib/site-packages/numpy.libs/msvcp140-*.dll "$D/python/msvcp140.dll"
 
-# The game, NVDA's speech library and the licenses
+# The game, NVDA's speech library, the natural voices and the licenses
 cp ../see_by_ear.py ../README.md "$D/app/"
+HF=https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US
+mkdir -p "$D/app/voices"
+while read -r sum path; do
+  f=$(basename "$path")
+  [ -f "cache/$f" ] || { curl -fL --retry 3 -o "cache/$f.part" "$HF/$path"; mv "cache/$f.part" "cache/$f"; }
+  echo "$sum  cache/$f" | sha256sum -c --quiet -
+  cp "cache/$f" "$D/app/voices/"
+done <<'VOICES'
+6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22 ljspeech/medium/en_US-ljspeech-medium.onnx
+141d612cc0a95ed7efc1ca936b845c2364967f2e9217c5dbfcf69fc4d6c65860 ljspeech/medium/en_US-ljspeech-medium.onnx.json
+10bb85e071d616fcf4071f369f1799d0491492ab3c5d552ec19fb548fac13195 libritts_r/medium/en_US-libritts_r-medium.onnx
+b471dc60d2d8335e819c393d196d6fbf792817f40051257b269878505bc9afb3 libritts_r/medium/en_US-libritts_r-medium.onnx.json
+VOICES
 cp ../LICENSE "$D/LICENSE.txt"
 unzip -qj cache/$NV x64/nvdaControllerClient.dll -d "$D/app"
 unzip -qp cache/$NV license.txt > "$D/app/nvdaControllerClient-license.txt"

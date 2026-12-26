@@ -16,6 +16,8 @@ import math
 import os
 import random
 import sys
+import threading
+from collections import deque
 
 import numpy as np
 
@@ -23,7 +25,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 APP = "See by Ear"
-VERSION = "3.14.0"
+VERSION = "3.15.0"
 SR = 48000
 CHUNK = 2048
 TWO_PI = 2 * math.pi
@@ -396,9 +398,11 @@ CHOICES = {
     "engine_vol": [(1.0, "Full"), (0.5, "Quiet"), (0.0, "Off")],
     "volume": [(0.45, "Low"), (0.7, "Medium"), (1.0, "High")],
     "rate": [("reader", "Same as my screen reader"), (0, "Normal"), (35, "Fast"), (70, "Very fast"), (-30, "Slow")],
-    "voice": ([("reader", "My screen reader, NVDA, when it is running, otherwise the Windows voice"),
+    "voice": ([("natural", "Natural voice, built into the game, with a different voice for each rival"),
+               ("reader", "My screen reader, NVDA, when it is running, otherwise the Windows voice"),
                ("default", "Always the Windows voice")] if sys.platform == "win32" else
-              [("reader", "Same as my screen reader"), ("default", "Speech Dispatcher default"), ("rhvoice", "RHVoice"),
+              [("natural", "Natural voice, built into the game, with a different voice for each rival"),
+               ("reader", "Same as my screen reader"), ("default", "Speech Dispatcher default"), ("rhvoice", "RHVoice"),
                ("openevv", "OpenEVV"), ("espeak-ng", "eSpeak NG")]),
     "device": [("computer", "Computer, keyboard controls"),
                ("phone", "Phone, touch controls with no getting in or starting the engine")],
@@ -426,7 +430,7 @@ SETTING_NAMES = {
     "nitrous_road": "Nitrous bottles on the road", "aim_help": "Aim help", "quick_start": "Quick start",
     "cones": "Cones on the road", "puppies": "Puppies crossing the street", "rivals": "Rival racers", "taunts": "Rival taunts",
 }
-DEFAULTS = dict(stage=0, edge="rumble", guide="soft", speed="auto", difficulty="easy", voice="reader",
+DEFAULTS = dict(stage=0, edge="rumble", guide="soft", speed="auto", difficulty="easy", voice="natural", voice_v2=0,
                 engine_vol=1.0, volume=0.7, rate="reader", echo="on", bombs="on", targets="on", nitrous_road="on", cones="on", puppies="on", rivals="fight", taunts="on",
                 aim_help="on", quick_start="off", device="computer", ask_device="on", seated="on", touch_steer="joystick", level_pick=1)
 PROGRESS = dict(cash=0, owned=["hatch"], vehicle="hatch", upgrades={}, achievements=[], passed=[],
@@ -564,6 +568,8 @@ def load_settings():
             s[k] = v
     if s["difficulty"] == "normal":
         s["difficulty"] = "medium"
+    if s["voice_v2"] != 1:      # the natural voice is new: switch to it once; it can be changed back in Settings
+        s["voice"], s["voice_v2"] = "natural", 1
     for key, opts in CHOICES.items():
         if s[key] not in [o[0] for o in opts]:
             s[key] = DEFAULTS[key]
@@ -633,8 +639,144 @@ def screen_reader_voice():
     return {k: v for k, v in out.items() if v is not None}
 
 
+NARRATOR_VOICE = "en_US-ljspeech-medium"     # public domain (LJ Speech)
+RIVAL_VOICES = "en_US-libritts_r-medium"     # 904 speakers, CC BY 4.0 (LibriTTS-R)
+
+
+def voices_dir():
+    """Where the natural voices are: set by the installer, or a voices folder next to the game."""
+    for d in (os.environ.get("SEE_BY_EAR_VOICES"), os.path.join(os.path.dirname(os.path.abspath(__file__)), "voices")):
+        if d and os.path.exists(os.path.join(d, NARRATOR_VOICE + ".onnx")):
+            return d
+    return None
+
+
+def resample(x, sr, to=SR):
+    """Change a sound's sample rate with the FFT, which keeps it clean (no aliasing)."""
+    n = len(x)
+    m = int(n * to / sr)
+    if n < 2 or m < 2:
+        return np.zeros(max(m, 1), np.float32)
+    X = np.fft.rfft(x)
+    Y = np.zeros(m // 2 + 1, complex)
+    k = min(len(X), len(Y))
+    Y[:k] = X[:k]
+    return (np.fft.irfft(Y, m) * (m / n)).astype(np.float32)
+
+
+class NaturalVoice:
+    """A natural, human-sounding voice built into the game: Piper neural speech, offline.
+    The narrator is the public domain LJ Speech voice. Each rival gets one of the 904 voices
+    of the LibriTTS-R model, so every rival sounds like a different person, and their words
+    come from their side of the road. Speech is made a sentence at a time in the background
+    and played as soon as the first sentence is ready."""
+
+    def __init__(self):
+        self.ready = False
+        self.failed = False
+        self.cv = threading.Condition()
+        self.job = None
+        self.job_id = 0
+        self.out = deque()
+        self.channel = None
+        self.pans = {}
+        self.length = 1.0
+        d = voices_dir()
+        if d:
+            threading.Thread(target=self.run, args=(d,), daemon=True).start()
+        else:
+            self.failed = True
+
+    def run(self, d):
+        try:
+            from piper import PiperVoice, SynthesisConfig
+            self.config = SynthesisConfig
+            self.narrator = PiperVoice.load(os.path.join(d, NARRATOR_VOICE + ".onnx"))
+            self.rivals = PiperVoice.load(os.path.join(d, RIVAL_VOICES + ".onnx"))
+            self.speakers = self.rivals.config.num_speakers
+        except Exception as e:
+            print("The natural voice is not available:", e, file=sys.stderr)
+            self.failed = True
+            return
+        self.ready = True
+        while True:
+            with self.cv:
+                while self.job is None:
+                    self.cv.wait()
+                job, jid = self.job, self.job_id
+                self.job = None
+            for who, text, pan in job:
+                try:
+                    if who is None:
+                        voice, conf = self.narrator, self.config(length_scale=self.length)
+                    else:   # the same rival always has the same voice
+                        spk = sum(ord(c) * (i + 7) for i, c in enumerate(who)) * 37 % self.speakers
+                        voice, conf = self.rivals, self.config(speaker_id=spk, length_scale=self.length * 0.95)
+                    for chunk in voice.synthesize(text, conf):
+                        if jid != self.job_id:
+                            break
+                        x = resample(chunk.audio_float_array.astype(np.float32), chunk.sample_rate)
+                        x = np.concatenate([x * 0.8, np.zeros(int(0.08 * SR), np.float32)])
+                        pl, pr = pan_lr(pan)
+                        data = np.stack([x * pl * 1.414, x * pr * 1.414], axis=1) if who else np.stack([x, x], axis=1)
+                        with self.cv:
+                            if jid == self.job_id:
+                                self.out.append(np.clip(data, -1, 1).astype(np.float32))
+                except Exception as e:
+                    print("Natural speech failed:", e, file=sys.stderr)
+                if jid != self.job_id:
+                    break
+
+    def split(self, text):
+        """The game's words for the narrator, and a rival's taunt for that rival's own voice."""
+        for name in RIVAL_NAMES:
+            marker = f"{name} says: "
+            i = text.find(marker)
+            if i >= 0 and (i == 0 or text[i - 1] == " "):
+                before = text[:i].strip()   # the narrator names the rival, then the rival speaks
+                return [(None, f"{before} {name}:".strip(), 0.0), (name, text[i + len(marker):], self.pans.get(name, 0.0) * 0.7)]
+        return [(None, text, 0.0)]
+
+    def say(self, text):
+        with self.cv:
+            self.job_id += 1
+            self.job = self.split(text)
+            self.out.clear()
+            self.cv.notify()
+        if self.channel:
+            self.channel.stop()
+
+    def stop(self):
+        with self.cv:
+            self.job_id += 1
+            self.job = None
+            self.out.clear()
+        if self.channel:
+            self.channel.stop()
+
+    def pump(self):
+        """Keep the speech channel fed, one sentence playing and one waiting."""
+        if not self.ready or not pygame.mixer.get_init():
+            return
+        if self.channel is None:
+            self.channel = pygame.mixer.Channel(1)
+        while self.out and (not self.channel.get_busy() or self.channel.get_queue() is None):
+            with self.cv:
+                if not self.out:
+                    break
+                data = self.out.popleft()
+            size = pygame.mixer.get_init()[1]
+            snd = pygame.sndarray.make_sound(np.ascontiguousarray(data) if abs(size) == 32
+                                             else (data * 32000).astype(np.int16))
+            if not self.channel.get_busy():
+                self.channel.play(snd)
+            else:
+                self.channel.queue(snd)
+
+
 class Speech:
-    """Talks through Speech Dispatcher, the same service the screen reader uses.
+    """Talks with the natural voice built into the game, or through Speech Dispatcher, the
+    same service the screen reader uses.
 
     Messages use the "message" priority, so the screen reader's own chatter
     waits for the game instead of cutting it off."""
@@ -645,7 +787,24 @@ class Speech:
         self.nvda = self.sapi = None
         self.last = ""
         self.voice, self.rate = voice, rate
+        # SEE_BY_EAR_SPEECH=natural uses only the built-in voice, for tests that must not touch Speech Dispatcher.
+        self.natural = NaturalVoice() if self.mode in ("speechd", "windows", "natural") else None
+        self.set_length()
         self.connect()
+
+    def set_length(self):
+        """The natural voice's speed follows the speech speed setting (and Linda's, for Same as my screen reader)."""
+        if not self.natural:
+            return
+        r = screen_reader_voice().get("rate", 0) if self.rate == "reader" else self.rate
+        self.natural.length = clamp(1.0 / (1 + int(r) / 100), 0.45, 1.6)
+
+    def use_natural(self):
+        return self.voice == "natural" and self.natural is not None and self.natural.ready
+
+    def pump(self):
+        if self.natural:
+            self.natural.pump()
 
     def connect_windows(self):
         """On Windows: NVDA when it is running (through its controller library, shipped with the
@@ -674,7 +833,7 @@ class Speech:
 
     def use_nvda(self):
         try:
-            return bool(self.nvda) and self.voice == "reader" and self.nvda.nvdaController_testIfRunning() == 0
+            return bool(self.nvda) and self.voice in ("reader", "natural") and self.nvda.nvdaController_testIfRunning() == 0
         except Exception:
             return False
 
@@ -693,12 +852,13 @@ class Speech:
             print("Speech is not available:", e, file=sys.stderr)
             self.client = None
             return
-        reader = screen_reader_voice() if "reader" in (self.voice, self.rate) else {}
-        module = reader.get("module") if self.voice == "reader" else (None if self.voice == "default" else self.voice)
+        like_reader = self.voice in ("reader", "natural")     # the natural voice falls back to the screen reader's
+        reader = screen_reader_voice() if like_reader or self.rate == "reader" else {}
+        module = reader.get("module") if like_reader else (None if self.voice == "default" else self.voice)
         try:
             if module:
                 self.client.set_output_module(module)
-            if self.voice == "reader" and reader.get("voice"):
+            if like_reader and reader.get("voice"):
                 self.client.set_synthesis_voice(reader["voice"])
             rate = reader.get("rate", 0) if self.rate == "reader" else self.rate
             self.client.set_rate(int(rate))
@@ -708,10 +868,14 @@ class Speech:
     def configure(self, voice, rate):
         if (voice, rate) != (self.voice, self.rate):
             self.voice, self.rate = voice, rate
+            self.set_length()
             self.connect()
 
     def say(self, text):
         self.last = text
+        if self.use_natural():
+            self.natural.say(text)
+            return
         if self.mode == "windows":
             try:
                 if self.use_nvda():
@@ -732,6 +896,8 @@ class Speech:
             print("SAY:", text, flush=True)
 
     def stop(self):
+        if self.natural:
+            self.natural.stop()
         if self.mode == "windows":
             try:
                 if self.use_nvda():
@@ -1077,7 +1243,7 @@ class RivalVoice:
         self.freq = Ramp(60)
         self.gain = Ramp(0)
         self.pan = Ramp(0)
-        self.dark = False
+        self.muffle = 0.0     # 0 clear, 1 muffled: behind you, or far away, as distance softens real sounds
         self.phase = 0.0
         self.ks = np.arange(1, 9)
 
@@ -1090,8 +1256,8 @@ class RivalVoice:
         ph = self.phase + np.cumsum(TWO_PI * f / SR)
         self.phase = float(ph[-1] % TWO_PI)
         w = 1.0 / self.ks
-        if self.dark:
-            w = w * np.where(self.ks > 3, 0.2, 1.0)
+        if self.muffle:
+            w = w * np.where(self.ks > 3, 1.0 - 0.8 * self.muffle, 1.0)
         sig = (w[:, None] * np.sin(np.outer(self.ks, ph))).sum(axis=0) / w.sum()
         sig *= 0.75 + 0.25 * np.sin(ph * 2)      # the firing pulses
         return (sig * self.gain.take(n)).astype(np.float32), self.pan.take(n)
@@ -1123,9 +1289,11 @@ class Audio:
         self.nitro = NoiseLoop(self.high, "sine", 0.25, 11.0)
         self.whistle = ToneLoop()   # a turbocharger spooling up
         self.whine = ToneLoop()     # a supercharger
+        self.squeal = NoiseLoop(make_noise(1100, 3200, 12), "sine", 0.5, 13.0)   # tires sliding
+        self.squeal_tone = ToneLoop()
         self.rival_voices = [RivalVoice() for _ in range(3)]
         self.voices = [self.tires, self.wind, self.rumble, self.gravel, self.offroad, self.edgetone, self.turbo,
-                       self.nitro, self.whistle, self.whine] + self.rival_voices
+                       self.nitro, self.whistle, self.whine, self.squeal, self.squeal_tone] + self.rival_voices
         self.send = 1.0
         self.echo = True
         self.reverb = Reverb()
@@ -1196,6 +1364,8 @@ class Audio:
         for v in self.voices:
             v.gain.target = 0
         self.nitro.gain.target = 0
+        self.squeal.gain.target = 0
+        self.squeal_tone.gain.target = 0
 
     # --- one-shot building blocks
     def add(self, mono, pan=0.0, delay=0.0):
@@ -4012,6 +4182,16 @@ class Game:
         a.wind.gain.target = 0.12 * (car["speed"] / 30) ** 2
         a.turbo.gain.target = 0.12 if g["turbo"] > 0 else 0
         a.nitro.gain.target = 0.2 if nos else 0
+        # Tires squeal when you turn hard at speed or brake hard, and not on gravel.
+        lateral = abs(steer) * sf * sf * (1.3 if abs(self.curve_at(car["z"])) > 0.6 else 1.0)
+        sq = clamp((lateral - 0.55) / 0.45, 0, 1) * 0.1
+        if keys["down"] and car["speed"] > 8 and g["in_car"]:
+            sq = max(sq, 0.08 * clamp(car["speed"] / 30, 0, 1))
+        if off:
+            sq = 0.0
+        a.squeal.gain.target = sq
+        a.squeal_tone.gain.target = sq * 0.25
+        a.squeal_tone.freq.target = 900 + 400 * clamp(lateral, 0, 1)
         sp_e = self.vehicle()["engine"]
         rfrac = clamp(rpm / sp_e["redline"], 0, 1) if sp_e["kind"] == "piston" else 0.0
         on = g["engine_on"] and sp_e["kind"] == "piston"
@@ -4161,10 +4341,13 @@ class Game:
                          else f"Passed {r['name']}! {self.ordinal(pos)}.{self.taunt(r, 'passed')}")
             if voice:
                 dz = r["z"] - car["z"]
-                voice.freq.target = 45 + 110 * clamp(r["speed"] / max(base, 1), 0, 1.4)
+                # The Doppler effect: a car coming toward you sounds higher, one going away lower.
+                toward = (car["speed"] - r["speed"]) * dz / math.sqrt(dz * dz + 4)
+                doppler = clamp(343 / (343 - clamp(toward, -60, 60)), 0.82, 1.22)
+                voice.freq.target = (45 + 110 * clamp(r["speed"] / max(base, 1), 0, 1.4)) * doppler
                 voice.gain.target = 0 if r["done"] else 0.22 * clamp(1 - abs(dz) / 90, 0, 1) ** 1.5
                 voice.pan.target = clamp((r["x"] - car["x"]) * 1.4, -1, 1)
-                voice.dark = dz < 0
+                voice.muffle = 1.0 if dz < 0 else clamp((abs(dz) - 20) / 60, 0, 0.8)
         g["pos"] = 1 + sum(1 for x in self.rivals if self.rival_ahead(x))
 
     def taunt(self, r, kind, chance=0.6):
@@ -4172,6 +4355,8 @@ class Game:
         if self.settings["taunts"] != "on" or not r or self.now < getattr(self, "next_taunt", 0) or random.random() > chance:
             return ""
         self.next_taunt = self.now + 6
+        if self.speech.natural:   # the rival's own voice comes from where they are
+            self.speech.natural.pans[r["name"]] = clamp((r["x"] - self.car["x"]) * 1.4 + (0 if r["z"] >= self.car["z"] else 0), -1, 1)
         return f" {r['name']} says: {random.choice(TAUNTS[kind])}"
 
     def rival_ahead(self, r):
@@ -5055,6 +5240,13 @@ class Game:
     def run(self):
         clock = pygame.time.Clock()
         p = self.progress
+        nv = self.speech.natural
+        if self.settings["voice"] == "natural" and nv:   # give the natural voice a moment to load, so it says the first words
+            start = pygame.time.get_ticks()
+            while not nv.ready and not nv.failed and pygame.time.get_ticks() - start < 4000:
+                pygame.event.pump()
+                self.draw(1 / 60)
+                pygame.time.wait(50)
         if len(self.menus) > 1:
             self.say(f"{APP}. A driving game you play with your ears. You have {p['cash']} cash. "
                      f"Are you playing on a phone or a computer? Use Up and Down arrows, or tap, then Enter, "
@@ -5093,6 +5285,7 @@ class Game:
                     self.pause(True)
             self.step(dt)
             self.audio.pump()
+            self.speech.pump()
             self.draw(dt)
         self.audio.silence()
         self.speech.close()

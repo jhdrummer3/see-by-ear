@@ -123,7 +123,7 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
 
         tts = new TextToSpeech(this, status -> {
             ttsReady = status == TextToSpeech.SUCCESS;
-            if (ttsReady) { tts.setLanguage(Locale.getDefault()); tts.setSpeechRate((float) game.rate); }
+            if (ttsReady) { tts.setLanguage(Locale.getDefault()); tts.setSpeechRate((float) game.rate); pickBestVoice(); }
             say("See by Ear. A driving game you play with your ears. You have " + game.cash + " cash."
                 + (menuName.equals("launch") ? " Are you playing on a phone or a computer?" : ""));
         });
@@ -171,12 +171,47 @@ public final class MainActivity extends Activity implements Game.Host, SensorEve
     }
 
     // ------------------------------------------------------------ Game.Host
+    /** The most natural voice on the phone for its language: highest quality, and one that works offline. */
+    void pickBestVoice() {
+        try {
+            android.speech.tts.Voice best = null;
+            String lang = Locale.getDefault().getLanguage(), country = Locale.getDefault().getCountry();
+            for (android.speech.tts.Voice v : tts.getVoices()) {
+                if (!v.getLocale().getLanguage().equals(lang) || v.isNetworkConnectionRequired()) continue;
+                if (v.getFeatures() != null && v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) continue;
+                int score = v.getQuality() * 10 + (v.getLocale().getCountry().equals(country) ? 5 : 0) - v.getLatency();
+                int bestScore = best == null ? Integer.MIN_VALUE
+                    : best.getQuality() * 10 + (best.getLocale().getCountry().equals(country) ? 5 : 0) - best.getLatency();
+                if (score > bestScore) best = v;
+            }
+            if (best != null) tts.setVoice(best);
+        } catch (RuntimeException ignored) { }
+    }
+
     @Override public void say(String text) {
         game.lastSaid = text;
         if (talkBack()) {
             root.announceForAccessibility(text);
         } else if (ttsReady) {
             tts.setSpeechRate((float) game.rate);
+            // A rival's taunt is spoken after the game's words, at that rival's own pitch, from their side.
+            for (String name : Data.RIVAL_NAMES) {
+                String marker = name + " says: ";
+                int i = text.indexOf(marker);
+                if (i < 0 || (i > 0 && text.charAt(i - 1) != ' ')) continue;
+                tts.setPitch(1f);
+                tts.speak((text.substring(0, i).trim() + " " + name + ":").trim(), TextToSpeech.QUEUE_FLUSH, null, "see-by-ear");
+                int h = 0;
+                for (char ch : name.toCharArray()) h = h * 31 + ch;
+                tts.setPitch(0.75f + (Math.abs(h) % 60) / 100f);
+                Bundle p = new Bundle();
+                Double pan = game.tauntPan.get(name);
+                p.putFloat(TextToSpeech.Engine.KEY_PARAM_PAN, (float) (pan == null ? 0 : pan * 0.7));
+                tts.speak(text.substring(i + marker.length()), TextToSpeech.QUEUE_ADD, p, "see-by-ear-rival");
+                tts.setPitch(1f);
+                return;
+            }
+            tts.setPitch(1f);
             tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "see-by-ear");
         }
     }

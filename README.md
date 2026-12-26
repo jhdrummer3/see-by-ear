@@ -28,7 +28,10 @@ patterns of the real thing:
   12,000 rpm. Engines shift through their gears as you speed up.
 - The electric car whines like a real motor and plays a soft hum at low
   speed, like real electric cars do so people can hear them.
-- Tire roar and wind grow with speed.
+- Tire roar and wind grow with speed, and tires squeal in hard turns and
+  hard braking.
+- Rivals' engines follow the Doppler effect: higher as they come toward
+  you, lower as they pull away, and duller when they are far off or behind.
 - Rumble strip grooves are 30 centimetres apart, so you hear separate thumps
   when slow and a buzzing brrr that rises in pitch when fast.
 - Gravel is thousands of tiny stone clicks at random.
@@ -152,6 +155,22 @@ speed lines. A dashboard shows speed,
 gear, a progress bar, cash, coins and power ups. Menus show the full list
 with the chosen item highlighted, and the bottom of the screen always shows
 what the game just said. The window can be made any size.
+
+## Natural voice
+
+On Linux and Windows the game speaks with a natural, human-sounding voice
+built into the game (Piper neural speech, offline, no internet needed). The
+narrator is the LJ Speech voice, and each rival speaks their taunts in
+their own voice, one of the 904 voices of the LibriTTS-R model, from their
+side of the road. The speech speed follows the Speech speed setting. You
+can switch back to your screen reader's voice in Settings under Game voice.
+On the phone, the game uses the most natural voice installed on the phone,
+and each rival speaks at their own pitch from their side.
+
+Voice credits: Piper (GPL-3.0, https://github.com/OHF-Voice/piper1-gpl).
+Narrator voice trained on the LJ Speech dataset by Keith Ito (public
+domain). Rival voices trained on LibriTTS-R by Koizumi and others (CC BY
+4.0, http://www.openslr.org/141/).
 
 ## Self voicing
 
