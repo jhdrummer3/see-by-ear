@@ -281,4 +281,5 @@ that starts the game.
 ## License
 
 GPL-3.0 or later. Copyright (C) 2026 Joshua Hildebrand, Tanya Marie Powers
-and Jackson Walker Greenwood. See the LICENSE file.
+and Jackson Walker Greenwood. Developers: Carol and Josh (jhdrummer3).
+See the LICENSE file.
